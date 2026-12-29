@@ -1,0 +1,22 @@
+services:
+  mi-dia:
+    build: .
+    image: mi-dia:1
+    container_name: mi-dia
+    restart: unless-stopped
+    network_mode: host   # para encontrar las bocinas y ver si el celular está en casa
+    env_file: .env
+    volumes:
+      - ./datos:/datos
+  ntfy:
+    image: binwiederhier/ntfy:v2
+    container_name: mi-dia-ntfy
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "8788:80"
+    environment:
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      TZ: ${TZ:-America/Mexico_City}
+    volumes:
+      - ./datos/ntfy:/var/cache/ntfy

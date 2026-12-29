@@ -1,0 +1,36 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="900"><title>Casa</title>
+<!-- A propósito sin nada moderno: el navegador del refri es viejo y lento. -->
+<style>
+body{margin:0;background:#10201a;color:#f1f5f2;font:28px/1.35 sans-serif}
+#todo{padding:40px 36px}h1{font-size:56px;margin:0}#fecha{color:#a9bcb2;margin:0 0 28px}
+.b{border-top:2px solid #2b4238;padding:24px 0;overflow:hidden}.b b{font-size:34px;font-weight:bold}.d{color:#a9bcb2}
+.b button{float:right;margin-left:20px}button,input{font:inherit;font-size:30px;padding:20px 28px;border-radius:12px;border:2px solid #6fd3a8;background:#6fd3a8;color:#10201a}
+button.no{background:transparent;color:#a9bcb2;border-color:#2b4238}input{background:transparent;color:#fff;width:240px}
+.ya b{text-decoration:line-through;color:#a9bcb2}#msg{color:#ffb3a6}
+</style>
+<div id="todo"><h1 id="hora"></h1><p id="fecha"></p><p id="msg"></p><div id="lista"></div>
+<div id="entrar" style="display:none"><p>En el panel del celular toca «Conectar refri» y escribe aquí el código.</p>
+<input id="codigo" type="tel" maxlength="6" aria-label="Código"> <button id="ok">Conectar</button></div></div>
+<script>
+function $(i){return document.getElementById(i)}
+var D=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"],M=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+function pide(m,u,c,f){var x=new XMLHttpRequest();x.open(m,u,true);x.timeout=10000;x.onload=function(){var j={};try{j=JSON.parse(x.responseText)}catch(e){}f(x.status,j)};x.onerror=x.ontimeout=function(){f(0,{})};x.send(c?JSON.stringify(c):null)}
+function el(t,s,c){var e=document.createElement(t);e.appendChild(document.createTextNode(s));if(c)e.className=c;return e}
+function pinta(s,j){
+ $("entrar").style.display=s==401?"block":"none";$("lista").style.display=s==401?"none":"block";
+ $("msg").innerHTML="";
+ if(s!=200){if(s!=401)$("msg").appendChild(document.createTextNode(j.error||"Sin conexión con Mi Día. Reintentando."));return}
+ var L=$("lista");L.innerHTML="";
+ if(!j.bloques.length)L.appendChild(el("p","Hoy no hay pendientes de la casa.","d"));
+ for(var i=0;i<j.bloques.length;i++)(function(b){
+  var hecho=b.estado=="hecho",d=el("div","","b"+(b.estado=="pendiente"||b.estado=="pasado"?"":" ya")),k=el("button",hecho?"Deshacer":"Hecho",hecho?"no":"");
+  k.onclick=function(){k.disabled=true;pide("POST","casa",{id:b.id,estado:hecho?"pendiente":"hecho"},pinta)};
+  d.appendChild(k);d.appendChild(el("b",b.titulo));d.appendChild(el("div",b.inicio.slice(11)+" a "+b.fin.slice(11),"d"));
+  if(b.detalle)d.appendChild(el("div",b.detalle,"d"));L.appendChild(d)})(j.bloques[i])}
+function reloj(){var h=new Date(),m=h.getMinutes();$("hora").innerHTML=h.getHours()+":"+(m<10?"0":"")+m;$("fecha").innerHTML=D[h.getDay()]+" "+h.getDate()+" de "+M[h.getMonth()]}
+function lee(){pide("GET","casa?"+new Date().getTime(),null,pinta)}
+$("ok").onclick=function(){pide("POST","casa/conectar",{codigo:$("codigo").value},function(s,j){$("codigo").value="";if(s==200)lee();else pinta(s==401?400:s,j),$("entrar").style.display="block"})};
+document.addEventListener("visibilitychange",function(){if(!document.hidden){reloj();lee()}});
+reloj();lee();setInterval(reloj,5000);setInterval(lee,30000);
+</script></html>
