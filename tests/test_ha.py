@@ -50,6 +50,12 @@ def test_barra_en_vivo_y_sus_botones(casa):
     assert m.n.bloques(HOY)[0]["estado"] == "hecho" and llego[-1][1]["message"] == "clear_notification"
 
 
+def test_dice_que_falta(casa):
+    m = casa[0].motores[1]; assert m.estado()["falta_ha"] == []
+    m.celular.servicio = ""; assert m.estado()["falta_ha"] == ["registrar tu celular en la app de Home Assistant"]
+    m.celular.ha.token = ""; assert len(m.estado()["falta_ha"]) == 2
+
+
 def test_boton_ajeno_o_falso_no_hace_nada(casa):
     app, r, llego = casa
     for m in app.motores.values(): m.n.agregar_bloque(HOY, b("x", "09:00", "10:00", "quehacer"), "ia")

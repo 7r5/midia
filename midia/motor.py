@@ -217,10 +217,17 @@ class Motor:
             p.append("la voz no carga")
         return p
 
+    def _falta_ha(self):
+        """Qué falta para la notificación en vivo, en orden."""
+        c = self.celular
+        return [t for t, ok in (("el token de Home Assistant", c and c.ha.listo),
+                                ("registrar tu celular en la app de Home Assistant", c and c.servicio)) if not ok]
+
     def estado(self):
         ahora = self.n.ahora()
         return {"persona": self.nombre, "principal": not self.n.casa, "ahora": ahora.strftime("%Y-%m-%dT%H:%M:%S"), "ultimo_tick": self.ultimo_tick,
                 "en_casa": self.en_casa, "callado": self.n.callado(), "problemas": self.problemas(), "notificaciones": self.notif.listo or bool(self.celular and self.celular.listo),
+                "falta_ha": self._falta_ha(),
                 "app_ha": bool(self.celular and self.celular.listo),
                 "ajustes": self.n.ajustes(), "calendarios": self.calendarios,
                 "proximos_avisos": [{"cuando": a["cuando"].strftime("%Y-%m-%dT%H:%M"), "texto": a["texto"]}
