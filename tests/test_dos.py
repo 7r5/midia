@@ -71,6 +71,15 @@ def test_refri_ve_a_las_dos(casa):
     assert c.post("/casa", json={"persona": 3, "id": 1, "estado": "hecho"}).status_code == 400
 
 
+def test_la_prueba_trae_botones_y_contesta(casa):
+    c, app, r = casa
+    dos = app.motores[2]; vio = []
+    dos.notificar = lambda t, bl=None, bo=(): vio.append((bl, tuple(bo)))
+    c.post("/api/probar_celular", headers=OTRA)
+    assert vio == [(0, ("voy", "mas15", "saltado"))]
+    assert c.post(dos.notif.enlace("", 0, "voy")).status_code == 200 and len(vio) == 2
+
+
 def test_iconos(casa):
     c, app, r = casa
     for cual in ("1", "2", "casa"):

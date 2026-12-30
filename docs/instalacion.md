@@ -10,11 +10,11 @@ Así puede correr junto a otro sistema de avisos y compararse. Se cambia en el p
    El contenedor no corre como root: antes, `mkdir -p datos/ntfy && chown -R 1000:1000 datos`.
 4. Reservar en el router IP fija para el NAS, las bocinas, la tele y el celular.
 5. En el celular, abrir `http://IP-DEL-NAS:8787` y entrar con la clave `panel` de `.env`.
-6. Aparatos > Buscar en la red (si no aparece: «No aparece la mía»). Elegir «Usar arriba» o «Usar abajo» en cada una.
+6. Ajustes > Buscar bocinas y teles (si no aparece: «Agregar por IP»). Elegir si cada una está arriba o abajo.
 7. Instalar la app **ntfy**, agregar el servidor `http://IP-DEL-NAS:8788` y suscribirse al tema `NTFY_TEMA` de `.env`.
    En Android: Batería > nunca suspender.
-8. Desde el celular, en el Wi-Fi: Aparatos > «Usar este teléfono». En ese Wi-Fi, usar siempre la misma MAC para que no cambie la IP.
-9. Aparatos > Conectar refri, y abrir `http://IP-DEL-NAS:8787/refri` en su navegador.
+8. Desde el celular, en el Wi-Fi: Ajustes > «Usar este teléfono». En ese Wi-Fi, usar siempre la misma MAC para que no cambie la IP.
+9. Ajustes > Dar código (pantalla del refri), y abrir `http://IP-DEL-NAS:8787/refri` en su navegador.
 10. Uptime Kuma: monitores HTTP a `/salud` y `/salud/todo`.
 
 Los puertos no se abren a internet. Para contestar notificaciones fuera de casa, usar Tailscale en el celular y poner

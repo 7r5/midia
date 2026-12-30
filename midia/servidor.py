@@ -309,7 +309,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
 
     @herramienta(solo_panel=True)
     def probar_celular() -> dict:
-        motor.notificar("Prueba de Mi Día. Si la ves, funciona.")
+        motor.notificar("Prueba de Mi Día: llegó bien. Toca un botón para ver si contesta.", 0,
+                        ("voy", "mas15", "saltado"))
         return {"enviado": True}
 
     @herramienta(solo_panel=True, solo_principal=True)
@@ -363,6 +364,9 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             return PlainTextResponse("Este botón ya venció", 403)
         id, que = permiso
         persona.set(p)
+        if id == 0:  # la notificación de prueba no tiene bloque
+            await run_in_threadpool(motor.notificar, "Funciona: tu respuesta llegó a Mi Día.")
+            return PlainTextResponse("Listo")
         try:
             if que == "mas15":
                 await run_in_threadpool(n.mas_tiempo, 15, "celular", id)

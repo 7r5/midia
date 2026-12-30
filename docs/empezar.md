@@ -23,7 +23,7 @@ Ojo: la IA que tenga tu clave ve tu día completo. Si es la IA de otra persona, 
 2. Menú del navegador > **Agregar a pantalla de inicio**.
 3. Instala la app **ntfy**, agrega el servidor `http://IP-DEL-SERVIDOR:8788` y suscríbete a tu tema.
 4. En Android: Ajustes > Batería, y pon ntfy en **nunca suspender**.
-5. En el panel, desde tu celular y en el Wi-Fi de la casa: Aparatos > **Usar este teléfono**, y luego **Probar notificación**.
+5. En el panel, desde tu celular y en el Wi-Fi de la casa: Ajustes > **Usar este teléfono**, y luego **Probar** las notificaciones.
 
 **Desde fuera de casa:** si quien administra puso Cloudflare Access, abre esa dirección, entra con tu correo y ya. No pide clave.
 
@@ -109,9 +109,10 @@ Dime el resultado sin escribir claves.
 ```
 
 ## Uso diario
-El día se ve como **línea de tiempo** o como **lista**; se cambia con el botón junto a «Hoy» y tu celular lo recuerda.
-Con las flechas vas a ayer, mañana o cualquier fecha; toca la fecha para abrir el calendario.
-Toca un bloque para ver su detalle y sus botones.
+El día se ve como **línea de tiempo** o como **lista**; se cambia con el botón a la derecha de la fecha, y tu celular lo recuerda.
+Toca un día de la semana para verlo; las flechas cambian de semana y tocar la fecha abre el calendario.
+Toca un bloque para ver su detalle, marcarlo, editarlo o borrarlo. En **Ajustes** están el tema claro u oscuro, el silencio,
+las bocinas y tu celular.
 
 | Botón | Qué hace |
 |---|---|
