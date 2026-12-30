@@ -60,7 +60,13 @@ CREATE TABLE IF NOT EXISTS historial(
 CREATE TABLE IF NOT EXISTS versiones(
   id INTEGER PRIMARY KEY AUTOINCREMENT, cuando TEXT, autor TEXT, que TEXT, bloques TEXT);
 CREATE TABLE IF NOT EXISTS kv(clave TEXT PRIMARY KEY, valor TEXT);
+CREATE TABLE IF NOT EXISTS agua(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, cuando TEXT NOT NULL, ml INTEGER NOT NULL);
 """
+
+AGUA_DESDE, AGUA_HASTA = "07:00", "22:30"  # ventana del ritmo: lo que debería llevar tomado a cada hora
+AGUA_META = 2600                            # ml al día por defecto (35 ml por kilo con 74 kg)
+AGUA_ATRASO = 250                           # se considera atraso solo si falta esto o más contra el ritmo
 
 
 class Invalido(ValueError):
@@ -178,6 +184,64 @@ class Nucleo:
     def historial(self, limite=30):
         return self._q("SELECT cuando,autor,que,texto FROM historial ORDER BY id DESC LIMIT ?",
                        max(1, min(int(limite), 200)))
+
+    # --- agua (solo de la primera persona; el servidor lo exige) -------------
+    def meta_agua(self):
+        return self.kv("meta_agua", AGUA_META)
+
+    def fijar_meta_agua(self, ml, autor):
+        if type(ml) is not int or not 250 <= ml <= 10000:
+            raise Invalido("La meta de agua debe ser un entero entre 250 y 10000 ml")
+        with self._tx():
+            self.guardar_kv("meta_agua", ml)
+            self.anotar(autor, "meta_agua", f"{ml} ml al día")
+        return self.estado_agua()
+
+    def registrar_agua(self, ml, autor):
+        if type(ml) is not int or not 1 <= ml <= 3000:
+            raise Invalido("El agua se registra en ml: un entero entre 1 y 3000 (un vaso son unos 250)")
+        with self._tx():
+            self._q("INSERT INTO agua(fecha,cuando,ml) VALUES(?,?,?)",
+                    self.hoy(), self.ahora().strftime("%Y-%m-%dT%H:%M:%S"), ml)
+            self.anotar(autor, "agua", f"+{ml} ml")
+        return self.estado_agua()
+
+    def deshacer_agua(self, autor):
+        filas = self._q("SELECT id,ml FROM agua WHERE fecha=? ORDER BY id DESC LIMIT 1", self.hoy())
+        if not filas:
+            raise Invalido("Hoy no hay registro de agua que deshacer")
+        with self._tx():
+            self._q("DELETE FROM agua WHERE id=?", filas[0]["id"])
+            self.anotar(autor, "agua", f"deshecho: -{filas[0]['ml']} ml")
+        return self.estado_agua()
+
+    def _agua_esperada(self, fecha, meta):
+        """Lo que debería llevar tomado a esta hora, repartiendo la meta entre AGUA_DESDE y AGUA_HASTA."""
+        if fecha < self.hoy():
+            return meta
+        if fecha > self.hoy():
+            return 0
+        dia = self.ahora().date()
+        ini = datetime.combine(dia, _hora(AGUA_DESDE))
+        fin = datetime.combine(dia, _hora(AGUA_HASTA))
+        if self.ahora() <= ini:
+            return 0
+        if self.ahora() >= fin:
+            return meta
+        return round(meta * (self.ahora() - ini) / (fin - ini))
+
+    def estado_agua(self, fecha=None):
+        fecha = fecha or self.hoy()
+        _fecha(fecha)
+        filas = self._q("SELECT cuando,ml FROM agua WHERE fecha=? ORDER BY id", fecha)
+        total = sum(f["ml"] for f in filas)
+        meta = self.meta_agua()
+        esperado = self._agua_esperada(fecha, meta)
+        falta = max(0, esperado - total)
+        return {"fecha": fecha, "total_ml": total, "meta_ml": meta,
+                "porcentaje": round(100 * total / meta) if meta else 0,
+                "esperado_ml": esperado, "falta_ml": falta, "atrasado": falta >= AGUA_ATRASO,
+                "registros": filas}
 
     # --- ajustes --------------------------------------------------------
     def ajustes(self):
