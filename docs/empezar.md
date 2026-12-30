@@ -25,6 +25,8 @@ Ojo: la IA que tenga tu clave ve tu día completo. Si es la IA de otra persona, 
 4. En Android: Ajustes > Batería, y pon ntfy en **nunca suspender**.
 5. En el panel: Aparatos > Celular, escribe la IP de tu celular, guarda y toca **Probar notificación**.
 
+**Desde fuera de casa:** si quien administra puso Cloudflare Access, abre esa dirección, entra con tu correo y ya. No pide clave.
+
 ## 2. Tu calendario
 Sirve para que tus citas reserven su hora, avisen antes y callen la bocina en entrevistas y llamadas.
 1. En Google Calendar, desde una computadora: configuración de tu calendario principal > **Integrar el calendario**.

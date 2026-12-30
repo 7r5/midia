@@ -38,7 +38,7 @@ def test_palabras_privadas(request):
     env = RAIZ / ".env"
     lineas = env.read_text().splitlines() if env.exists() else []
     v = {**dict(l.split("=", 1) for l in lineas if "=" in l and not l.startswith("#"))}
-    juntas = f"{v.get('NOMBRE', '')},{v.get('NOMBRE_2', '')},{v.get('PRIVADO', '')},{os.environ.get('PRIVADO', '')}"
+    juntas = f"{v.get('NOMBRE', '')},{v.get('NOMBRE_2', '')},{v.get('CORREO', '')},{v.get('CORREO_2', '')},{v.get('PRIVADO', '')},{os.environ.get('PRIVADO', '')}"
     palabras = [p.strip().lower() for p in juntas.split(",") if p.strip()]
     if not palabras:
         falta = "Falta PRIVADO en .env (o el secreto PRIVADO en GitHub)"

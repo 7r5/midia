@@ -1,6 +1,6 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi Día</title>
-<link id="ico" rel="icon" type="image/svg+xml" href="iconos/1.svg"><link id="ico2" rel="apple-touch-icon" href="iconos/1-192.png"><link id="man" rel="manifest" href="manifiesto/1">
+<link id="ico" rel="icon" type="image/svg+xml" href="iconos/1.svg"><link id="ico2" rel="apple-touch-icon" href="iconos/1-192.png"><link id="man" rel="manifest" crossorigin="use-credentials" href="manifiesto/1">
 <style>
 @font-face{font-family:Titulo;src:url(fuentes/yeseva-one-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Texto;src:url(fuentes/alegreya-sans-latin-400-normal.woff2) format("woff2")}
@@ -57,11 +57,12 @@ try{clave=localStorage.getItem("midia")}catch{}
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const bot=(t,f,c)=>{const b=el("button",t,c);b.onclick=haz(f);return b};
 const msg=(t,mal)=>{$("msg").textContent=t;$("msg").className=mal?"e":"s"};
-async function pide(r,c){const x=await fetch(r,{method:c?"POST":"GET",headers:{Authorization:"Bearer "+clave},body:c?JSON.stringify(c):undefined});
- if(x.status==401){clave=null;ver();throw Error("Clave incorrecta")}const j=await x.json();if(!x.ok)throw Error(j.error);return j}
+async function pide(r,c){const x=await fetch(r,{method:c?"POST":"GET",redirect:"manual",headers:{"X-Midia":"1",...(clave?{Authorization:"Bearer "+clave}:{})},body:c?JSON.stringify(c):undefined});
+ if(x.type=="opaqueredirect"){location.reload();throw Error("Hay que volver a entrar")}  // venció la sesión de Cloudflare
+ if(x.status==401){const tenia=clave;clave=null;dentro=false;ver();throw Error(tenia?"Clave incorrecta":"Escribe la clave de tu panel")}const j=await x.json();if(!x.ok)throw Error(j.error);return j}
 const api=(n,c={})=>pide("api/"+n,c);
 function haz(f){return async ev=>{ev?.preventDefault?.();const b=ev?.submitter||ev?.currentTarget;if(b&&"disabled"in b)b.disabled=true;try{const r=await f();await pinta();if(typeof r=="string")msg(r)}catch(e){msg(e.message,1)}finally{if(b)b.disabled=false}}}
-function ver(){$("entrar").hidden=!!clave;$("app").hidden=!clave}
+let dentro=false;function ver(){$("entrar").hidden=dentro;$("app").hidden=!dentro}
 const ajusta=c=>api("cambiar_ajustes",{cambios:c}),marca=(b,x)=>()=>api("marcar_bloque",{id:b.id,estado:x});
 const cambios=r=>r.cambios.length?r.cambios.join(". ")+".":"Listo.";
 let vista="linea";try{vista=localStorage.getItem("midia-vista")||vista}catch{}
@@ -125,6 +126,6 @@ $("buscar").onclick=haz(async()=>{const r=await api("buscar_bocinas_en_red");$("
  for(const l of["arriba","abajo"])f.append(bot("Usar "+l,()=>ajusta({bocinas:[...aj.bocinas.filter(x=>x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!b.solo_audio}]})));li.append(f);return li}):[el("li","No encontré bocinas.")]))});
 let hablar=0;$("real").onclick=haz(async()=>{if(Date.now()-hablar>6000){hablar=Date.now();return "Toca otra vez para que empiece a hablar y notificar de verdad."}hablar=0;await ajusta({modo:"real"})});$("asombra-b").onclick=haz(()=>ajusta({modo:"sombra"}));$("cel-g").onclick=haz(()=>ajusta({celular_ip:$("cel").value.trim()}));$("cel-p").onclick=haz(async()=>{await api("probar_celular");return "Enviada"});
 $("dir").textContent=location.host+"/refri";$("refri").onclick=haz(async()=>{$("codigo").textContent=(await api("conectar_refri")).codigo;return "El código sirve 10 minutos"});
-$("entrar").onsubmit=async e=>{e.preventDefault();clave=$("clave").value.trim();try{await pinta();try{localStorage.setItem("midia",clave)}catch{}ver()}catch(x){msg(x.message,1)}};
-ver();if(clave)pinta().catch(e=>msg(e.message,1));setInterval(()=>clave&&!document.hidden&&pinta().catch(e=>msg(e.message,1)),20000);document.addEventListener("visibilitychange",()=>clave&&!document.hidden&&pinta().catch(()=>{}));
+$("entrar").onsubmit=async e=>{e.preventDefault();clave=$("clave").value.trim();try{await pinta();try{localStorage.setItem("midia",clave)}catch{}dentro=true;ver()}catch(x){msg(x.message,1)}};
+$("app").hidden=true;pinta().then(()=>{dentro=true;ver()}).catch(e=>{if(clave){dentro=true;ver()}msg(e.message,!!clave)});setInterval(()=>dentro&&!document.hidden&&pinta().catch(e=>msg(e.message,1)),20000);document.addEventListener("visibilitychange",()=>dentro&&!document.hidden&&pinta().catch(()=>{}));
 </script></html>

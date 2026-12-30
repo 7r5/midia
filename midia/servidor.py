@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 
+from .acceso import Acceso
 from .celular import Notificador
 from .motor import Motor
 from .nucleo import HUMANOS, Invalido, Nucleo
@@ -113,7 +114,7 @@ class Refri:
 
 
 def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=None, notificador=None, arrancar=True,
-          icals2=()):
+          icals2=(), acceso=None):
     """Claves: panel, muse, claude... son de la primera persona; panel2, muse2... de la segunda, si existe."""
     datos.mkdir(parents=True, exist_ok=True)
     n = nucleo or Nucleo(str(datos / "midia.db"))
@@ -132,6 +133,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         motores[2] = Motor(n2, voz, aviso2, puerto, icals2, env("NOMBRE_2", "").strip(), datos / "respaldos" / "2", turno)
         motores[1].otros, motores[2].otros = [motores[2]], [motores[1]]
     refri = Refri(n)
+    acceso = acceso or Acceso(env("ACCESO_EQUIPO", ""), env("ACCESO_AUD", ""),
+                              {env("CORREO", ""): 1, env("CORREO_2", ""): 2})
     n, motor = DeQuienLlama(motores, lambda m: m.n), DeQuienLlama(motores, lambda m: m)
     mcp = MCPServer("mi-dia", title="Mi Día", instructions=INSTRUCCIONES)
     funciones = {}
@@ -454,6 +457,12 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
                 clave = ruta[5:].strip("/")
                 scope = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
             nombre, cual = dueno(clave), 1
+            # Cloudflare identifica por cookie, así que otra página podría mandar peticiones a nombre de uno:
+            # la cabecera X-Midia solo la puede poner nuestro propio panel.
+            if ruta.startswith("/api") and cab.get(b"x-midia") == "1":
+                quien_es = await run_in_threadpool(acceso.persona, cab.get(b"cf-access-jwt-assertion", ""))
+                if quien_es in motores:
+                    nombre = "panel" if quien_es == 1 else "panel2"
             if nombre and nombre.endswith("2"):
                 nombre, cual = nombre[:-1], 2
             if (nombre in HUMANOS) != ruta.startswith("/api"):

@@ -28,6 +28,16 @@ esa dirección del NAS en el ajuste `url_celular`; ntfy también tiene que alcan
 Son dos bases separadas. Se comparten las bocinas, el modo sombra y el refri, que se manejan desde el panel principal.
 Los avisos dicen el nombre, y si una duerme o está en una cita, los de la otra le llegan al celular.
 
+## Entrar desde fuera, sin clave (Cloudflare Access)
+1. **Primero** la aplicación en Access, solo con los correos permitidos. **Después** la ruta del túnel, hacia el puerto 8787.
+2. Publicar solo `/`, `/api`, `/api-altavoz`, `/audio`, `/fuentes`, `/iconos` y `/manifiesto`. No `/mcp`, `/refri`, `/casa`,
+   `/salud` ni ntfy. `/accion` (botones de notificación) iría sin Access: cada botón lleva firma y vence.
+3. En `.env`: `ACCESO_EQUIPO` (NOMBRE.cloudflareaccess.com), `ACCESO_AUD` (la etiqueta AUD de esa aplicación), `CORREO` y
+   `CORREO_2`. Luego `docker compose up -d`.
+
+Cada correo abre su propio panel. midia comprueba la firma de Cloudflare: escribir la cabecera a mano no sirve.
+Las claves no se borran: son la entrada en la red local, también cuando no hay internet, y las usan las IA.
+
 ## Respaldo
 Cada día queda una copia en `datos/respaldos/` (14 días). Está en el mismo disco: conviene copiarla fuera del NAS.
 Restaurar: `docker compose stop mi-dia`, borrar `datos/midia.db-wal` y `-shm`, copiar el respaldo como `datos/midia.db`
