@@ -345,9 +345,11 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         return PlainTextResponse("Listo")
 
     async def casa(request):
+        dia = {"-1": -1, "1": 1}.get(request.query_params.get("dia"), 0)
+
         def todos():
-            return JSONResponse({"ahora": motores[1].n.ver_casa()["ahora"], "personas": [
-                {"id": i, "nombre": m.nombre or f"Persona {i}", "bloques": m.n.ver_casa()["bloques"]}
+            return JSONResponse({"ahora": motores[1].n.ver_casa()["ahora"], "dia": dia, "personas": [
+                {"id": i, "nombre": m.nombre or f"Persona {i}", "bloques": m.n.ver_casa(dia)["bloques"]}
                 for i, m in motores.items()]})
         if request.method == "GET":
             return todos()

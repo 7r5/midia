@@ -246,11 +246,11 @@ class Nucleo:
         return {"fecha": fecha, "dia": DIAS[_fecha(fecha).weekday()],
                 "ahora": self.ahora().strftime(FMT), "bloques": bs, "eventos": evs, "choques": choques}
 
-    def ver_casa(self):
+    def ver_casa(self, dia=0):
         """Lo que puede ver cualquiera en la cocina: nada de trabajo, citas ni ejercicio."""
         return {"ahora": self.ahora().strftime(FMT), "bloques": [
             {k: b[k] for k in ("id", "inicio", "fin", "titulo", "detalle", "estado")}
-            for b in self.bloques(self.hoy()) if b["tipo"] in CASA]}
+            for b in self.bloques((self.ahora().date() + timedelta(days=dia)).isoformat()) if b["tipo"] in CASA]}
 
     # --- escritura --------------------------------------------------------
     def _normalizar(self, fecha, b):

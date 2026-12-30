@@ -20,7 +20,8 @@ ul{list-style:none;padding:0;margin:0}#app details li,#app details ul+button{mar
 #dia .punto{width:12px;height:12px;border-radius:50%;background:var(--libre)}#dia time{color:var(--s);font-variant-numeric:lining-nums tabular-nums}#dia .dentro{padding:0 0 14px 74px}#dia .dentro p{margin:0 0 10px}
 #dia .trabajo .punto{background:var(--trabajo)}#dia .estudio .punto{background:var(--estudio)}#dia .ejercicio .punto{background:var(--ejercicio)}#dia .quehacer .punto,#dia .comida .punto{background:var(--casa)}#dia .cita .punto,#dia .ev .punto{background:var(--cita)}
 .ya b{color:var(--s);font-weight:400;text-decoration:line-through}#dia .ya .punto{background:none;border:2px solid var(--l)}
-.cab{display:flex;justify-content:space-between;align-items:center;margin:32px 0 10px}.cab h2{margin:0}.vista{display:flex;background:var(--l);border-radius:12px;padding:3px}.vista button{border:0;background:none;min-height:40px;padding:4px 14px;border-radius:9px}.vista button[aria-pressed=true]{background:var(--c);font-weight:700}
+.cab{display:flex;justify-content:space-between;align-items:center;margin:32px 0 10px}.cab h2{margin:0}.dias{display:flex;gap:8px;margin:0 0 14px}.dias button{font-size:22px;line-height:1;min-width:46px;padding:4px 12px}.dias #a-hoy{font-size:18px}.fecha{flex:1;position:relative;justify-content:center;background:var(--c);border:1px solid var(--l);border-radius:10px;min-height:46px}.fecha:focus-within{outline:2px solid var(--a);outline-offset:2px}.dias .fecha input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.vista{display:flex;background:var(--l);border-radius:12px;padding:3px}.vista button{border:0;background:none;min-height:40px;padding:4px 14px;border-radius:9px}.vista button[aria-pressed=true]{background:var(--c);font-weight:700}
 #dia.linea{background:none;padding:0}#dia.linea li{--k:var(--libre);position:relative;border:0;display:grid;grid-template-columns:54px 1fr;margin:0 0 4px}
 #dia.linea li.trabajo{--k:var(--trabajo)}#dia.linea li.estudio{--k:var(--estudio)}#dia.linea li.ejercicio{--k:var(--ejercicio)}#dia.linea li.quehacer,#dia.linea li.comida{--k:var(--casa)}#dia.linea li.cita,#dia.linea li.ev{--k:var(--cita)}
 #dia.linea li>time{padding-top:10px;margin:0}#dia.linea details{background:color-mix(in srgb,var(--k) 13%,var(--c));border-left:6px solid var(--k);border-radius:6px 14px 14px 6px;min-height:100%}
@@ -35,11 +36,12 @@ details.mas{border-top:1px solid var(--l);margin-top:20px}details.mas+details.ma
 <div id="app" hidden>
 <p id="sombra" hidden><b>Modo sombra:</b> anota lo que diría, pero no habla ni notifica. <button id="real" class="solo1">Empezar a hablar</button></p><div id="ahora"></div>
 <div class="fila"><button id="pausa">Pausar 1 hora</button><button id="nopuedo">Hoy no puedo</button><button id="deshacer">Deshacer</button></div>
-<div class="cab"><h2>Hoy</h2><div class="vista" role="group" aria-label="Cómo ver el día"><button id="v-linea">Línea</button><button id="v-lista">Lista</button></div></div><ul id="dia"></ul><p id="choques" class="e"></p>
+<div class="cab"><h2 id="que-dia">Hoy</h2><div class="vista" role="group" aria-label="Cómo ver el día"><button id="v-linea">Línea</button><button id="v-lista">Lista</button></div></div>
+<div class="dias"><button id="antes" aria-label="Día anterior">‹</button><label class="fecha"><span id="fecha-larga"></span><input id="ir" type="date" aria-label="Ir a una fecha"></label><button id="despues" aria-label="Día siguiente">›</button><button id="a-hoy" hidden>Hoy</button></div><ul id="dia"></ul><p id="choques" class="e"></p>
 <details class="mas"><summary>Agregar algo</summary><form id="agregar" class="fila">
 <input id="a-t" placeholder="Título" aria-label="Título" required><input id="a-i" type="time" aria-label="Inicio" required><input id="a-f" type="time" aria-label="Fin" required>
 <select id="a-tipo" aria-label="Tipo"></select><select id="a-lugar" aria-label="Lugar"><option value="">Donde sea</option><option>arriba</option><option>abajo</option><option>fuera</option></select>
-<select id="a-dia" aria-label="Día"><option value="0">Hoy</option><option value="1">Mañana</option></select><button class="p">Agregar</button></form></details>
+<input id="a-dia" type="date" aria-label="Día" required><button class="p">Agregar</button></form></details>
 <details class="mas"><summary>Aparatos</summary>
 <div class="solo1"><h2>Bocinas</h2><ul id="bocinas"></ul><button id="buscar">Buscar en la red</button><ul id="halladas"></ul></div>
 <h2>Celular</h2><div class="fila"><input id="cel" placeholder="IP del celular en tu Wi-Fi" aria-label="IP del celular"><button id="cel-g">Guardar</button><button id="cel-p">Probar notificación</button></div>
@@ -65,7 +67,13 @@ let vista="linea";try{vista=localStorage.getItem("midia-vista")||vista}catch{}
 const ponVista=v=>haz(async()=>{vista=v;try{localStorage.setItem("midia-vista",v)}catch{}});
 const abiertos=new Set(),min=t=>{const[f,h]=t.split("T"),[a,b]=h.split(":");return Math.round(new Date(f+"T12:00")/864e5)*1440+ +a*60+ +b};
 const dura=m=>m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" "+m%60+" min":"");
-async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado")]);aj=e.ajustes;$("sombra").hidden=aj.modo!="sombra";$("asombra").hidden=aj.modo=="sombra";
+let sel=null,hoyEs="";  // sel null = hoy, y cambia solo a medianoche
+const suma=(f,n)=>{const x=new Date(f+"T12:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const irA=f=>haz(async()=>{const v=f();sel=v&&v!=hoyEs?v:null;abiertos.clear();$("a-dia").value=sel||hoyEs});
+async function pinta(){const pedido=sel,[d,e,o]=await Promise.all([api("ver_dia"),api("estado"),pedido?api("ver_dia",{fecha:pedido}):null]);if(pedido!=sel)return;
+ hoyEs=d.fecha;const D=o||d,dif=Math.round((new Date(D.fecha)-new Date(d.fecha))/864e5);
+ $("que-dia").textContent=dif==0?"Hoy":dif==1?"Mañana":dif==-1?"Ayer":dif>0?"En "+dif+" días":"Hace "+-dif+" días";
+ $("fecha-larga").textContent=new Date(D.fecha+"T12:00").toLocaleDateString("es",{weekday:"long",day:"numeric",month:"long"});if(document.activeElement!=$("ir"))$("ir").value=D.fecha;$("a-hoy").hidden=dif==0;if(!$("a-dia").value)$("a-dia").value=D.fecha;aj=e.ajustes;$("sombra").hidden=aj.modo!="sombra";$("asombra").hidden=aj.modo=="sombra";
  $("titulo").textContent=e.persona?"El día de "+e.persona:"Mi Día";document.title=$("titulo").textContent;document.documentElement.className=e.principal?"":"dos";$("app").toggleAttribute("data-dos",!e.principal);
  const act=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio<=d.ahora&&d.ahora<b.fin),sig=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio>d.ahora),A=$("ahora");A.replaceChildren();
  if(act){const t=min(act.fin)-min(act.inicio),q=min(act.fin)-min(d.ahora),br=el("div",null,"barra"),i=el("i");i.style.width=100*(t-q)/t+"%";br.append(i);
@@ -79,18 +87,18 @@ async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado"
   const nota=b===act?"ahora":b.ev?"calendario":b.estado=="pasado"?"sin marcar":b.estado=="saltado"?"saltado":b.recorridos?"recorrido":"";
   r.append(el("span",null,"punto"),el("time",b.todo_el_dia?"Hoy":b.inicio.slice(11)),el("b",b.titulo),el("span",nota||(linea&&!b.todo_el_dia?dura(min(b.fin)-min(b.inicio)):""),"s"));
   c.append(el("p",(b.todo_el_dia?"Todo el día":b.inicio.slice(11)+" a "+b.fin.slice(11))+(b.ev?"":", "+b.tipo)+(b.detalle?". "+b.detalle:""),"s"));
-  if(!b.ev){const f=el("div",null,"fila");if(abierto)f.append(bot("Hecho",marca(b,"hecho")),bot("Saltar",marca(b,"saltado")));else f.append(bot("Regresar",marca(b,"pendiente")));c.append(f)}
+  if(!b.ev){const f=el("div",null,"fila");if(abierto)f.append(...(dif>0?[]:[bot("Hecho",marca(b,"hecho"))]),bot("Saltar",marca(b,"saltado")));else f.append(bot("Regresar",marca(b,"pendiente")));c.append(f)}
   x.open=abiertos.has(b.id);x.ontoggle=()=>x.open?abiertos.add(b.id):abiertos.delete(b.id);x.append(r,c);
   if(linea)li.append(el("time",b.todo_el_dia?"Hoy":b.inicio.slice(11)));li.append(x);return li};
- const linea=vista=="linea",ahora=min(d.ahora),L=$("dia"),cosas=[...d.bloques,...d.eventos.map(x=>({...x,ev:1,id:"e"+x.inicio+x.titulo}))].sort((a,b)=>(!!b.todo_el_dia-!!a.todo_el_dia)||(a.inicio<b.inicio?-1:1));
+ const linea=vista=="linea",ahora=min(d.ahora),L=$("dia"),cosas=[...D.bloques,...D.eventos.map(x=>({...x,ev:1,id:"e"+x.inicio+x.titulo}))].sort((a,b)=>(!!b.todo_el_dia-!!a.todo_el_dia)||(a.inicio<b.inicio?-1:1));
  L.className=linea?"linea":"";$("v-linea").setAttribute("aria-pressed",linea);$("v-lista").setAttribute("aria-pressed",!linea);L.replaceChildren();
  let fin=null,puesta=false;
  const alto=(li,a,z,px)=>{li.style.minHeight=px+"px";if(!puesta&&a<=ahora&&ahora<z){puesta=true;const m=el("div",null,"marca");m.append(el("span",d.ahora.slice(11)));m.style.top=100*(ahora-a)/(z-a)+"%";li.append(m)}};
  for(const b of cosas){const li=fila(b);if(linea&&!b.todo_el_dia){const a=min(b.inicio),z=min(b.fin),hueco=fin==null?0:a-fin;
    if(hueco>=5){const h=el("li",null,"libre");h.append(el("time",""),el("span",hueco>=15?dura(hueco)+(hueco==1?" libre":" libres"):""));alto(h,fin,a,Math.min(90,18+hueco*.45));L.append(h)}
    alto(li,a,z,Math.max(46,Math.min(190,30+(z-a)*.95)));fin=Math.max(fin??0,z)}L.append(li)}
- if(!$("dia").children.length)$("dia").append(el("li","No hay nada planeado para hoy."));
- $("choques").textContent=d.choques.join(". ");
+ if(!$("dia").children.length)$("dia").append(el("li",dif==0?"No hay nada planeado para hoy.":dif>0?"Todavía no hay nada planeado para este día.":"No quedó nada registrado de este día."));
+ $("choques").textContent=D.choques.join(". ");
  pausado=(e.callado||"").startsWith("en pausa");$("pausa").textContent=pausado?"Quitar pausa":"Pausar 1 hora";
  if(document.activeElement!=$("cel"))$("cel").value=aj.celular_ip;
  $("bocinas").replaceChildren(...aj.bocinas.map((b,i)=>{const li=el("li"),f=el("div",null,"fila"),pon=c=>ajusta({bocinas:aj.bocinas.map((x,j)=>j==i?{...x,...c}:x)});
@@ -105,11 +113,11 @@ const suena=u=>new Promise(r=>{const a=new Audio(u);a.onended=a.onerror=r;a.play
 async function escucha(){try{const r=await pide("api-altavoz?desde="+ultimo);ultimo=r.ultimo<ultimo?0:r.ultimo;for(const a of r.audios)cola=cola.then(()=>suena("audio/"+a.audio))}catch(e){msg(e.message,1)}if(oyendo)setTimeout(escucha,2000)}
 $("oir").onclick=haz(async()=>{oyendo=!oyendo;$("oir").textContent=oyendo?"Dejar de oír aquí":"Oír los avisos aquí";await ajusta({oir_en_panel:oyendo});if(oyendo){ultimo=(await pide("api-altavoz?desde=999999999")).ultimo;escucha()}});
 $("decir").onclick=haz(async()=>"Sonó en: "+(await api("decir",{texto:$("texto").value})).en);
+$("antes").onclick=irA(()=>suma(sel||hoyEs,-1));$("despues").onclick=irA(()=>suma(sel||hoyEs,1));$("a-hoy").onclick=irA(()=>null);$("ir").onchange=irA(()=>$("ir").value);$("ir").onclick=()=>$("ir").showPicker?.();
 $("v-linea").onclick=ponVista("linea");$("v-lista").onclick=ponVista("lista");$("pausa").onclick=haz(()=>pausado?api("reanudar"):api("pausar",{minutos:60}));
 let seguro=0;$("nopuedo").onclick=haz(async()=>{if(Date.now()-seguro>6000){seguro=Date.now();return "Toca otra vez para dejar solo citas y lo indispensable. Se puede deshacer."}seguro=0;return cambios(await api("hoy_no_puedo"))});
 $("deshacer").onclick=haz(async()=>{const r=await api("deshacer");return "Se deshizo: "+r.deshecho+" (de "+r.de+")"});
-$("agregar").onsubmit=haz(async()=>{const d=await api("ver_dia"),f=new Date(d.fecha+"T12:00");f.setDate(f.getDate()+ +$("a-dia").value);const p=x=>String(x).padStart(2,"0");
- await api("agregar_bloque",{fecha:f.getFullYear()+"-"+p(f.getMonth()+1)+"-"+p(f.getDate()),bloque:{titulo:$("a-t").value,inicio:$("a-i").value,fin:$("a-f").value,tipo:$("a-tipo").value,lugar:$("a-lugar").value}});$("agregar").reset()});
+$("agregar").onsubmit=haz(async()=>{ await api("agregar_bloque",{fecha:$("a-dia").value,bloque:{titulo:$("a-t").value,inicio:$("a-i").value,fin:$("a-f").value,tipo:$("a-tipo").value,lugar:$("a-lugar").value}});$("agregar").reset();$("a-dia").value=sel||hoyEs});
 $("a-tipo").append(...["quehacer","comida","trabajo","estudio","ejercicio","cita","stream","creativo","juego","descanso","otro"].map(t=>el("option",t)));
 $("buscar").onclick=haz(async()=>{const r=await api("buscar_bocinas_en_red");$("halladas").replaceChildren(...(r.bocinas.length?r.bocinas.map(b=>{const li=el("li"),f=el("div",null,"fila");li.append(el("span",b.nombre+" ("+b.modelo+"), "+b.ip));
  for(const l of["arriba","abajo"])f.append(bot("Usar "+l,()=>ajusta({bocinas:[...aj.bocinas.filter(x=>x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!b.solo_audio}]})));li.append(f);return li}):[el("li","No encontré bocinas.")]))});
