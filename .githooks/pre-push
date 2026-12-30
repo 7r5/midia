@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lo que se sube a un repo público ya no se puede recoger: se revisa antes. Activar: git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec python3 -m pytest -q -p no:cacheprovider tests/test_privado.py --exigir-lista

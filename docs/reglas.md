@@ -11,9 +11,11 @@ Los horarios y límites son valores de fábrica; cada quien los cambia en sus aj
 | Trabajo, estudio | Se recorren solo hoy, con un máximo diario entre los dos |
 | Creativo, juego, descanso | Ceden su tiempo; si queda menos de la mitad, se saltan |
 | Citas y stream | No se mueven |
-| «Hoy no puedo» | Quedan citas, stream y lo indispensable |
+| Evento nuevo en el calendario | Reserva su hora: lo que puso una IA y estorba se recorre o se salta. Lo del usuario solo se marca como choque |
+| Reinicio | Si un bloque empezó hace menos de 30 minutos, lo dice tarde en vez de perderlo |
+| «Hoy no puedo» | Quedan citas, stream, comidas y lo indispensable |
 | IA | Cambia lo que generó una IA; nunca citas ni lo que puso el usuario. Todo se puede deshacer |
-| Silencio | Al dormir y en citas, entrevistas o llamadas |
+| Silencio | Al dormir y en citas, entrevistas o llamadas. Una IA no puede saltárselo; el panel sí |
 | Voz | Piper, local y gratis |
 
 Pendiente: generador automático del día, quehaceres repetidos, escribir los bloques en el calendario, datos de salud y estadísticas.

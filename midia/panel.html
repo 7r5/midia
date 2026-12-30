@@ -15,7 +15,7 @@ li.ya b{color:var(--s);text-decoration:line-through}summary{cursor:pointer;paddi
 <main><h1>Mi Día</h1><p id="msg" role="status" class="s"></p>
 <form id="entrar" class="fila" hidden><input id="clave" type="password" placeholder="Clave del panel" aria-label="Clave del panel" autocomplete="current-password"><button class="p">Entrar</button></form>
 <div id="app" hidden>
-<div id="ahora"></div>
+<p id="sombra" hidden><b>Modo sombra:</b> anota lo que diría, pero no habla ni notifica. <button id="real">Empezar a hablar</button></p><div id="ahora"></div>
 <div class="fila"><button id="pausa">Pausar 1 hora</button><button id="nopuedo">Hoy no puedo</button><button id="deshacer">Deshacer</button></div>
 <h2>Hoy</h2><ul id="dia"></ul><p id="choques" class="e"></p>
 <details><summary>Agregar algo</summary><form id="agregar" class="fila">
@@ -26,7 +26,7 @@ li.ya b{color:var(--s);text-decoration:line-through}summary{cursor:pointer;paddi
 <h2>Bocinas</h2><ul id="bocinas"></ul><button id="buscar">Buscar en la red</button><ul id="halladas"></ul>
 <h2>Celular</h2><div class="fila"><input id="cel" placeholder="IP del celular en tu Wi-Fi" aria-label="IP del celular"><button id="cel-g">Guardar</button><button id="cel-p">Probar notificación</button></div>
 <h2>Refri</h2><p class="s">Abre en el refri <span id="dir"></span></p><button id="refri">Conectar refri</button> <b id="codigo"></b>
-<h2>Probar en este aparato</h2><div class="fila"><button id="oir">Oír los avisos aquí</button><input id="texto" value="Hola, este es un aviso" aria-label="Texto"><button id="decir">Decir</button></div>
+<button id="asombra">Volver a modo sombra</button><h2>Probar en este aparato</h2><div class="fila"><button id="oir">Oír los avisos aquí</button><input id="texto" value="Hola, este es un aviso" aria-label="Texto"><button id="decir">Decir</button></div>
 </details><details id="hist"><summary>Historial</summary><ul id="historial"></ul></details>
 </div></main>
 <script>
@@ -42,7 +42,7 @@ function haz(f){return async ev=>{ev?.preventDefault?.();const b=ev?.submitter||
 function ver(){$("entrar").hidden=!!clave;$("app").hidden=!clave}
 const ajusta=c=>api("cambiar_ajustes",{cambios:c}),marca=(b,x)=>()=>api("marcar_bloque",{id:b.id,estado:x});
 const cambios=r=>r.cambios.length?r.cambios.join(". ")+".":"Listo.";
-async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado")]);aj=e.ajustes;
+async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado")]);aj=e.ajustes;$("sombra").hidden=aj.modo!="sombra";$("asombra").hidden=aj.modo=="sombra";
  const act=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio<=d.ahora&&d.ahora<b.fin),sig=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio>d.ahora),A=$("ahora");A.replaceChildren();
  if(act){A.append(el("span","Ahora, hasta las "+act.fin.slice(11),"s"),el("b",act.titulo));if(act.detalle)A.append(el("p",act.detalle));
   const f=el("div",null,"fila");if(!act.confirmado&&["trabajo","estudio","ejercicio","quehacer"].includes(act.tipo))f.append(bot("Voy",marca(act,"voy"),"p"));
@@ -62,7 +62,7 @@ async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado"
   const l=el("label"),k=el("input");k.type="checkbox";k.checked=b.solo_si_libre;k.onchange=haz(()=>pon({solo_si_libre:k.checked}));l.append(k,"Solo si está libre");
   f.append(v,l,bot("Probar",async()=>{const r=await api("probar_bocina",{nombre:b.nombre});return "Sonó. Antes de hablar parecía "+(r.parece_libre?"libre":"apagada o en uso")+". Informa: "+JSON.stringify(r.informa)}),bot("Quitar",()=>ajusta({bocinas:aj.bocinas.filter((_,j)=>j!=i)})));li.append(f);return li}));
  const c=e.calendarios.find(c=>c.error);
- msg(e.error_actual||(c?"No se pudo leer el calendario "+c.calendario:e.callado?"Callado: "+e.callado:(e.en_casa?"En casa":"Fuera de casa")+", "+e.ahora.slice(11,16)),e.error_actual||c);
+ msg(e.error_actual||(e.problemas.length?"Revisar: "+e.problemas.join(", "):c?"No se pudo leer el calendario "+c.calendario:e.callado?"Callado: "+e.callado:(e.en_casa?"En casa":"Fuera de casa")+", "+e.ahora.slice(11,16)),e.error_actual||c||e.problemas.length);
  if($("hist").open)$("historial").replaceChildren(...(await api("historial",{limite:40})).historial.map(h=>{const li=el("li");li.append(el("time",h.cuando.slice(5,16).replace("T"," ")),el("span",h.autor+", "+h.que+": "+h.texto));return li}))}
 $("hist").ontoggle=()=>pinta().catch(e=>msg(e.message,1));
 const suena=u=>new Promise(r=>{const a=new Audio(u);a.onended=a.onerror=r;a.play().catch(e=>{msg("El navegador bloqueó el sonido: "+e.message,1);r()})});
@@ -76,8 +76,8 @@ $("agregar").onsubmit=haz(async()=>{const d=await api("ver_dia"),f=new Date(d.fe
  await api("agregar_bloque",{fecha:f.getFullYear()+"-"+p(f.getMonth()+1)+"-"+p(f.getDate()),bloque:{titulo:$("a-t").value,inicio:$("a-i").value,fin:$("a-f").value,tipo:$("a-tipo").value,lugar:$("a-lugar").value}});$("agregar").reset()});
 $("a-tipo").append(...["quehacer","comida","trabajo","estudio","ejercicio","cita","stream","creativo","juego","descanso","otro"].map(t=>el("option",t)));
 $("buscar").onclick=haz(async()=>{const r=await api("buscar_bocinas_en_red");$("halladas").replaceChildren(...(r.bocinas.length?r.bocinas.map(b=>{const li=el("li"),f=el("div",null,"fila");li.append(el("span",b.nombre+" ("+b.modelo+"), "+b.ip));
- for(const l of["arriba","abajo"])f.append(bot("Usar "+l,()=>ajusta({bocinas:[...aj.bocinas.filter(x=>x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!/nest|home|mini/i.test(b.modelo)}]})));li.append(f);return li}):[el("li","No encontré bocinas.")]))});
-$("cel-g").onclick=haz(()=>ajusta({celular_ip:$("cel").value.trim()}));$("cel-p").onclick=haz(async()=>{await api("probar_celular");return "Enviada"});
+ for(const l of["arriba","abajo"])f.append(bot("Usar "+l,()=>ajusta({bocinas:[...aj.bocinas.filter(x=>x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!b.solo_audio}]})));li.append(f);return li}):[el("li","No encontré bocinas.")]))});
+$("real").onclick=haz(()=>ajusta({modo:"real"}));$("asombra").onclick=haz(()=>ajusta({modo:"sombra"}));$("cel-g").onclick=haz(()=>ajusta({celular_ip:$("cel").value.trim()}));$("cel-p").onclick=haz(async()=>{await api("probar_celular");return "Enviada"});
 $("dir").textContent=location.host+"/refri";$("refri").onclick=haz(async()=>{$("codigo").textContent=(await api("conectar_refri")).codigo;return "El código sirve 10 minutos"});
 $("entrar").onsubmit=async e=>{e.preventDefault();clave=$("clave").value.trim();try{await pinta();try{localStorage.setItem("midia",clave)}catch{}ver()}catch(x){msg(x.message,1)}};
 ver();if(clave)pinta().catch(e=>msg(e.message,1));setInterval(()=>clave&&!document.hidden&&pinta().catch(e=>msg(e.message,1)),20000);document.addEventListener("visibilitychange",()=>clave&&!document.hidden&&pinta().catch(()=>{}));

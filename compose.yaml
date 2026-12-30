@@ -6,6 +6,10 @@ services:
     restart: unless-stopped
     network_mode: host   # para encontrar las bocinas y ver si el celular está en casa
     env_file: .env
+    mem_limit: 1g
+    logging: &registro
+      driver: json-file
+      options: {max-size: 5m, max-file: "3"}
     volumes:
       - ./datos:/datos
   ntfy:
@@ -13,6 +17,9 @@ services:
     container_name: mi-dia-ntfy
     restart: unless-stopped
     command: serve
+    user: "1000:1000"
+    mem_limit: 128m
+    logging: *registro
     ports:
       - "8788:80"
     environment:

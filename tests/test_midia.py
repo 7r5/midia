@@ -30,7 +30,10 @@ def r(): return Reloj()
 
 
 @pytest.fixture
-def n(r, tmp_path): return Nucleo(str(tmp_path / "x.db"), r)
+def n(r, tmp_path):
+    n = Nucleo(str(tmp_path / "x.db"), r)
+    n.cambiar_ajustes({"modo": "real"}, "panel")
+    return n
 
 
 @pytest.fixture
@@ -99,7 +102,7 @@ def test_falla_todo_y_queda_registrado(r, n, m):
     def mal(*a, **k): raise RuntimeError("sin red")
     m.hablar = m.notificar = mal
     n.planear_dia(HOY, [b("x", "10:00", "10:30")], "ia")
-    corre(r, m, "09:59", "10:05")
+    corre(r, m, "09:59", "10:32")
     assert any(h["que"] == "FALLÓ" for h in n.historial(50))
 
 
@@ -119,6 +122,73 @@ def test_silencios(r, n, m):
         r.a(hora); assert n.callado() == dice
     r.a("12:50"); m.tick(); r.a("15:50"); m.tick()
     assert m.voz_ == ["En 10 minutos tienes Entrevista X.", "En 10 minutos: cita."]
+
+
+def test_sombra_solo_anota_y_no_mueve(r, n, m):
+    n.cambiar_ajustes({"modo": "sombra"}, "panel")
+    n.planear_dia(HOY, [b("trastes", "10:00", "10:30", "quehacer", lugar="abajo")], "ia")
+    corre(r, m, "09:59", "10:33")
+    assert m.voz_ == m.noti == [] and horas(n)["trastes"] == ("10:00", "10:30", "pasado")
+    assert sum("SOMBRA, habría hablado abajo" in h["que"] for h in n.historial(50)) == 2
+
+
+def test_tras_un_reinicio_recupera_el_inicio(r, n, m):
+    n.planear_dia(HOY, [b("estudio", "10:00", "11:00", "estudio", detalle="Tema uno.")], "ia")
+    n.agregar_bloque(HOY, b("dentista", "12:00", "13:00", "cita"), "panel")
+    corre(r, m, "10:10", "10:14")
+    assert m.voz_ == ["Desde las 10:00 toca estudio. Tema uno."] and m.noti == []
+    r.a("11:55"); m.tick(); assert m.voz_[-1] == "En 5 minutos: dentista."
+    r.a("10:45"); n.planear_dia(HOY, [], "ia")
+
+
+def test_aviso_muy_viejo_no_se_dice(r, n, m):
+    n.planear_dia(HOY, [b("estudio", "10:00", "12:00", "estudio")], "ia")
+    r.a("10:40"); m.tick(); assert m.voz_ == []
+
+
+def test_cada_notificacion_lleva_sus_botones(r, n, m):
+    def mudo(*a, **k): raise RuntimeError("no")
+    m.hablar = mudo
+    n.planear_dia(HOY, [b("a", "09:00", "10:00"), b("trastes", "10:00", "10:30", "quehacer")], "ia")
+    n.guardar_eventos(0, [{"uid": "1", "inicio": f"{HOY}T10:10", "fin": f"{HOY}T10:12", "titulo": "Junta", "todo_el_dia": 0}])
+    r.a("10:00"); m.tick()
+    assert sorted(m.noti) == [("En 10 minutos tienes Junta.", ()), ("Es hora de trastes.", ("voy", "mas15", "saltado"))]
+
+
+def test_voy_tarde_recorre_los_pasos(r, n):
+    n.planear_dia(HOY, [b("ejercicio", "10:00", "10:30", "ejercicio", pasos=[{"minuto": 0, "texto": "x"}, {"minuto": 25, "texto": "y"}])], "ia")
+    r.a("10:06"); n.marcar_bloque(n.bloques(HOY)[0]["id"], "voy", "panel")
+    assert n.bloques(HOY)[0]["pasos"] == [{"minuto": 6, "texto": "x"}]
+
+
+def test_la_ia_no_habla_cuando_no_debe(r, n, m):
+    m.permiso_para_hablar()
+    r.a("23:30")
+    with pytest.raises(Invalido): m.permiso_para_hablar()
+    r.a("10:00"); m.en_casa = False
+    with pytest.raises(Invalido): m.permiso_para_hablar()
+
+
+def test_evento_nuevo_quita_lo_que_estorba(r, n):
+    n.planear_dia(HOY, [b("estudio", "10:00", "11:00", "estudio"), b("video", "11:00", "12:00", "creativo"), b("comer", "12:00", "13:00", "comida")], "ia")
+    n.agregar_bloque(HOY, b("mio", "13:00", "14:00"), "panel")
+    n.guardar_eventos(0, [{"uid": "1", "inicio": f"{HOY}T10:30", "fin": f"{HOY}T12:30", "titulo": "Banco", "todo_el_dia": 0},
+                          {"uid": "2", "inicio": f"{HOY}T13:30", "fin": f"{HOY}T13:40", "titulo": "X", "todo_el_dia": 0}])
+    assert len(n.acomodar_eventos()) == 3 and n.acomodar_eventos() == []
+    h = horas(n)
+    assert h["video"][2] == "saltado" and h["mio"] == ("13:00", "14:00", "pendiente")
+    assert h["estudio"][0] >= "14:00" and h["comer"][0] >= "14:00"
+
+
+def test_respaldo(n, tmp_path):
+    n.agregar_bloque(HOY, b("x", "13:00", "14:00"), "panel"); n.respaldar(tmp_path / "r")
+    assert Nucleo(str(next((tmp_path / "r").glob("*.db")))).bloques(HOY)[0]["titulo"] == "x"
+
+
+def test_problemas(r, n, m):
+    assert m.problemas() == []
+    m.calendarios = [{"calendario": 1, "ultima_lectura": f"{HOY}T01:00", "error": "URLError"}]; m._seguidas = 2
+    assert len(m.problemas()) == 2
 
 
 # --- acomodar ---
@@ -227,7 +297,7 @@ def test_claves(web):
     P, M = ({"Authorization": "Bearer " + k * 30} for k in "pm")
     assert c.post("/api/estado").status_code == 401 and c.post("/api/estado", headers=M).status_code == 401
     assert c.post("/api/estado", headers=P).status_code == 200
-    assert c.post("/mcp/" + "p" * 30, json={}).status_code == 401 and c.post("/mcp/mala", json={}).status_code == 401
+    assert c.post("/mcp/" + "m" * 30, json={}).status_code == 401 and c.post("/mcp/mala", json={}).status_code == 401
     assert c.get("/casa").status_code == 401 and c.get("/api-altavoz").status_code == 401
     assert c.get("/audio/..%2fx.db").status_code == 404
     assert c.post("/api/cambiar_ajustes", json={"cambios": {"celular_ip": "8.8.8.8"}}, headers=P).status_code == 400

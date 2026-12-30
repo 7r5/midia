@@ -1,11 +1,13 @@
 # Instalación en el NAS
 
-Si ya hay otro sistema de avisos, apagarlo al arrancar este. Primero se prueba con el día vacío.
+Arranca en **modo sombra**: anota en el historial lo que habría dicho, cuándo y dónde, sin hablar ni notificar.
+Así puede correr junto a otro sistema de avisos y compararse. Se cambia en el panel, y ese día se apaga el otro.
 
 1. Clonar en un dataset propio y correr `./generar-claves.sh`. En `.env`, llenar `NOMBRE` y `PRIVADO`.
 2. En `.env`, poner en `CALENDARIOS` la dirección secreta iCal de Google Calendar (Configuración del calendario >
    Integrar el calendario). Es una contraseña: no va en la bitácora ni en el chat.
-3. Revisar que 8787 y 8788 estén libres y correr `docker compose up -d --build`. La primera voz descarga unos 60 MB.
+3. Revisar que 8787 y 8788 estén libres y correr `docker compose up -d --build`. La voz ya viene en la imagen.
+   El contenedor no corre como root: antes, `mkdir -p datos/ntfy && chown -R 1000:1000 datos`.
 4. Reservar en el router IP fija para el NAS, las bocinas, la tele y el celular.
 5. En el celular, abrir `http://IP-DEL-NAS:8787` y entrar con la clave `panel` de `.env`.
 6. Aparatos > Buscar en la red. Elegir «Usar arriba» o «Usar abajo» en cada una.
@@ -13,13 +15,18 @@ Si ya hay otro sistema de avisos, apagarlo al arrancar este. Primero se prueba c
    En Android: Batería > nunca suspender.
 8. Aparatos > poner la IP del celular. En ese Wi-Fi, usar siempre la misma MAC para que no cambie la IP.
 9. Aparatos > Conectar refri, y abrir `http://IP-DEL-NAS:8787/refri` en su navegador.
-10. Uptime Kuma: monitor HTTP a `/salud`.
+10. Uptime Kuma: monitores HTTP a `/salud` y `/salud/todo`.
 
 Los puertos no se abren a internet. Para contestar notificaciones fuera de casa, usar Tailscale en el celular y poner
 esa dirección del NAS en el ajuste `url_celular`; ntfy también tiene que alcanzarse por ahí.
 
+## Respaldo
+Cada día queda una copia en `datos/respaldos/` (14 días). Está en el mismo disco: conviene copiarla fuera del NAS.
+Restaurar: `docker compose stop mi-dia`, borrar `datos/midia.db-wal` y `-shm`, copiar el respaldo como `datos/midia.db`
+y arrancar.
+
 ## Lista de prueba con aparatos reales
-- [ ] La bocina dice la prueba y regresa a su volumen.
+- [ ] La bocina se **oye** (que informe «reproduciendo» no basta) y regresa a su volumen.
 - [ ] Tele apagada: no se enciende. Con una app o HDMI: no interrumpe. En reposo: anotar qué informa «Probar».
       Si nunca aparece como libre, ajustar `esta_libre` en `midia/voz.py` con ese dato.
 - [ ] La notificación llega con pantalla apagada y sus botones funcionan.
@@ -27,5 +34,5 @@ esa dirección del NAS en el ajuste `url_celular`; ntfy también tiene que alcan
 - [ ] El refri conserva la página después de apagarse la pantalla.
 
 ## MCP
-- En la red local: `http://IP-DEL-NAS:8787/mcp`, con la clave de cada IA.
+- En la red local: `http://IP-DEL-NAS:8787/mcp`, con `Authorization: Bearer` y la clave de cada IA.
 - Desde fuera: por VPN. Si se usa un túnel público, publicar solo `/mcp`.

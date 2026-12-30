@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo
 
 FMT = "%Y-%m-%dT%H:%M"
 DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
-VENTANA = timedelta(minutes=3)  # un aviso más viejo que esto ya no se dice
+VENTANA = timedelta(minutes=3)   # un aviso más viejo que esto ya no se dice...
+RESCATE = timedelta(minutes=30)  # ...salvo el de empezar: tras un reinicio se recupera hasta media hora después
 
 FIJOS = {"cita", "stream"}                       # su hora no se recorre
 RECORRE = {"ejercicio", "quehacer"}              # si no se hizo, se busca otro hueco o mañana
@@ -24,6 +25,7 @@ LUGARES = {"", "arriba", "abajo", "fuera"}
 MAX_RECORRIDOS = 2
 
 AJUSTES = {
+    "modo": "sombra",             # sombra = solo anota lo que habría dicho; real = habla y notifica
     "bocinas": [],                # ver _revisar_bocinas
     "oir_en_panel": False,        # para probar sin bocina
     "url_bocinas": "",            # vacío = detectar la IP del NAS
@@ -31,10 +33,10 @@ AJUSTES = {
     "celular_ip": "",             # vacío = suponer que siempre está en casa
     "ausente_min": 10,
     "aviso_fin_min": 5, "aviso_evento_min": 10, "repite_min": 5, "notifica_min": 10,
-    "silencio_desde": "23:00", "silencio_hasta": "06:30",
+    "silencio_desde": "22:30", "silencio_hasta": "07:00",
     "ejercicio_hasta": "21:00", "quehacer_hasta": "22:00", "trabajo_max_min": 360,
     "palabras_silencio": "entrevista, interview, llamada, reunion, junta",
-    "hora_plantilla": "06:30",
+    "hora_plantilla": "06:45",
 }
 HORAS = {"silencio_desde", "silencio_hasta", "ejercicio_hasta", "quehacer_hasta", "hora_plantilla"}
 TOPES = {"ausente_min": 120, "aviso_fin_min": 120, "aviso_evento_min": 240, "repite_min": 60,
@@ -183,6 +185,8 @@ class Nucleo:
         for k, v in cambios.items():
             if k not in AJUSTES:
                 raise Invalido(f"Ajuste desconocido: {k}. Existen: {sorted(AJUSTES)}")
+            if k == "modo" and v not in ("sombra", "real"):
+                raise Invalido("modo debe ser sombra o real")
             if k in HORAS:
                 _hora(v)
             elif k in TOPES and (type(v) is not int or not 0 <= v <= TOPES[k]):
@@ -357,10 +361,18 @@ class Nucleo:
         self._exigir(b, autor)
         with self._cambio(autor, "marcar_bloque", f"{b['titulo']}: {estado}"):
             if estado == "voy":
-                self._poner(id, confirmado=1)
+                self._poner(id, confirmado=1, pasos=json.dumps(self._pasos_desde_ahora(b), ensure_ascii=False))
             else:
                 self._poner(id, estado=estado, confirmado=int(estado == "hecho"))
         return self.bloque(id)
+
+    def _pasos_desde_ahora(self, b):
+        """Si empezó tarde, los pasos se dictan desde que dijo «voy», no desde la hora planeada."""
+        tarde = int((self.ahora() - _dt(b["inicio"])).total_seconds() // 60)
+        dur = (_dt(b["fin"]) - _dt(b["inicio"])).total_seconds() / 60
+        if b["confirmado"] or tarde < 1:
+            return b["pasos"]
+        return [{**p, "minuto": p["minuto"] + tarde} for p in b["pasos"] if p["minuto"] + tarde < dur]
 
     def deshacer(self, autor):
         with self._tx():
@@ -411,8 +423,8 @@ class Nucleo:
         """Busca otro lugar según el tipo. Devuelve qué pasó, para contárselo al usuario."""
         dur, dia = _dt(b["fin"]) - _dt(b["inicio"]), desde.date()
         if b["recorridos"] < MAX_RECORRIDOS:
-            if hoy_tambien and b["tipo"] in RECORRE | RECORRE_HOY:
-                cabe = (b["tipo"] in RECORRE or self._minutos_trabajo(dia.isoformat(), sin=b["id"])
+            if hoy_tambien and b["tipo"] in RECORRE | RECORRE_HOY | {"comida"}:
+                cabe = (b["tipo"] not in RECORRE_HOY or self._minutos_trabajo(dia.isoformat(), sin=b["id"])
                         + dur.total_seconds() / 60 <= self.ajustes()["trabajo_max_min"])
                 ini = cabe and self._hueco(desde, dur, self._ocupado(dia, {b["id"]}), self._limite(b["tipo"], dia))
                 if ini:
@@ -503,14 +515,29 @@ class Nucleo:
         return {"cambios": notas, "dia": self.ver_dia(self.hoy())}
 
     def hoy_no_puedo(self, autor):
-        """Deja solo citas, stream y lo indispensable. Ejercicio y quehacer pasan a mañana."""
+        """Deja solo citas, stream, comidas y lo indispensable. Ejercicio y quehacer pasan a mañana."""
         n, notas = self.ahora().strftime(FMT), []
         with self._cambio(autor, "hoy_no_puedo"):
             for b in self.bloques(self.hoy()):
                 if (b["estado"] == "pendiente" and b["fin"] > n and not b["indispensable"]
-                        and b["tipo"] not in FIJOS and not self._protegido(b, autor)):
+                        and b["tipo"] not in FIJOS | {"comida"} and not self._protegido(b, autor)):
                     notas.append(self._reubicar(b, self.ahora(), hoy_tambien=False))
         return {"cambios": notas, "dia": self.ver_dia(self.hoy())}
+
+    def acomodar_eventos(self):
+        """Un evento del calendario reserva su hora: lo que puso una IA y aún no empieza se quita de en medio."""
+        n = self.ahora().strftime(FMT)
+        evs = [e for e in self.eventos(self.hoy()) if not e["todo_el_dia"] and e["fin"] > n]
+        choca = lambda b: any(b["inicio"] < e["fin"] and e["inicio"] < b["fin"] for e in evs)
+        malos = [b for b in self.bloques(self.hoy()) if b["estado"] == "pendiente" and b["inicio"] > n
+                 and b["tipo"] not in FIJOS and not self._protegido(b, "sistema") and choca(b)]
+        if not malos:
+            return []
+        with self._cambio("sistema", "acomodar_eventos", ", ".join(b["titulo"] for b in malos)):
+            notas = [self._reubicar(b, _dt(b["inicio"])) for b in malos]
+        for t in notas:
+            self.anotar("sistema", "recorrido", t)
+        return notas
 
     def cerrar_vencidos(self):
         """Lo que terminó sin marcarse. No contestar no cuenta como incumplir."""
@@ -522,7 +549,7 @@ class Nucleo:
             return notas
         with self._cambio("sistema", "cerrar_vencidos", ", ".join(b["titulo"] for b in viejos)):
             for b in viejos:
-                if b["tipo"] in PIDE_RESPUESTA and not b["confirmado"]:
+                if b["tipo"] in PIDE_RESPUESTA and not b["confirmado"] and self.ajustes()["modo"] == "real":
                     notas.append(self._reubicar(b, ahora + timedelta(minutes=5)))
                 else:
                     self._poner(b["id"], estado="pasado")
@@ -575,7 +602,9 @@ class Nucleo:
 
         def pon(b, tipo, cuando, texto, via="voz", botones=()):
             salida.append({"clave": f"b{b['id']}:{tipo}:{cuando.strftime(FMT)}", "cuando": cuando, "texto": texto,
-                           "via": via, "lugar": b["lugar"], "bloque": b["id"], "botones": list(botones)})
+                           "via": via, "lugar": b["lugar"], "bloque": b["id"], "botones": list(botones),
+                           "ventana": {"inicio": min(RESCATE, _dt(b["fin"]) - cuando),
+                                       "cita": _dt(b["inicio"]) - cuando}.get(tipo, VENTANA)})
         filas = [self._leer(f) for f in self._q(
             "SELECT * FROM bloques WHERE estado IN ('pendiente','pasado') AND inicio<=? AND fin>=? ORDER BY inicio",
             (hasta + timedelta(days=1)).strftime(FMT), (desde - timedelta(days=1)).strftime(FMT))]
@@ -609,21 +638,55 @@ class Nucleo:
         for e in self._q("SELECT * FROM eventos WHERE todo_el_dia=0") if m else ():
             salida.append({"clave": f"e{e['uid']}:{e['inicio']}:{m}", "via": "voz", "lugar": "", "bloque": None,
                            "cuando": _dt(e["inicio"]) - timedelta(minutes=m), "botones": [],
+                           "ventana": timedelta(minutes=m),
                            "texto": f"En {m} minutos tienes {e['titulo']}."})
         return sorted((a for a in salida if desde <= a["cuando"] <= hasta), key=lambda a: a["cuando"])
 
     def pendientes(self):
         ahora = self.ahora()
         dichos = {f["clave"] for f in self._q("SELECT clave FROM dichos")}
-        return [a for a in self.avisos(ahora - VENTANA, ahora) if a["clave"] not in dichos]
+        toca = [a for a in self.avisos(ahora - RESCATE, ahora)
+                if a["clave"] not in dichos and ahora - a["cuando"] <= a["ventana"]]
+        tarde = {a["bloque"] for a in toca if ":inicio:" in a["clave"] and ahora - a["cuando"] > VENTANA}
+        for a in toca:
+            if ahora - a["cuando"] > VENTANA and ":inicio:" in a["clave"]:
+                a["texto"] = f"Desde las {a['cuando']:%H:%M} toca" + a["texto"].removeprefix("Es hora de").rstrip()
+            elif ahora - a["cuando"] > VENTANA:
+                a["texto"] = a["texto"].replace(a["texto"].split(" minutos")[0], f"En {self._faltan(a, ahora)}", 1)
+        # Si el de empezar llegó tarde, no repetir enseguida el mismo recordatorio.
+        sobra = [a for a in toca if a["bloque"] in tarde and (":repite:" in a["clave"] or ":notifica:" in a["clave"])]
+        for a in toca:
+            a["cubre"] = [x["clave"] for x in sobra if x["bloque"] == a["bloque"]] if ":inicio:" in a["clave"] else []
+        return [a for a in toca if a not in sobra]
+
+    def _faltan(self, a, ahora):
+        inicio = a["cuando"] + timedelta(minutes=self.ajustes()["aviso_evento_min"])
+        return max(0, int((inicio - ahora).total_seconds() // 60))
 
     def dar_por_dichos(self, avisos, que, texto=None):
         ahora = self.ahora()
         with self._tx():
             for a in avisos:
-                self._q("INSERT OR IGNORE INTO dichos VALUES(?,?)", a["clave"], ahora.strftime(FMT))
+                for clave in (a["clave"], *a.get("cubre", ())):
+                    self._q("INSERT OR IGNORE INTO dichos VALUES(?,?)", clave, ahora.strftime(FMT))
             self._q("DELETE FROM dichos WHERE cuando<?", (ahora - timedelta(days=7)).strftime(FMT))
             self.anotar("sistema", que, texto or " ".join(a["texto"] for a in avisos))
+
+    def respaldar(self, carpeta, dias=14):
+        """Copia íntegra de la base, una por día. Restaurar = parar, copiar de vuelta como midia.db y arrancar."""
+        destino = carpeta / f"midia-{self.hoy()}.db"
+        if destino.exists():
+            return
+        carpeta.mkdir(parents=True, exist_ok=True)
+        tmp = destino.with_suffix(".tmp")
+        tmp.unlink(missing_ok=True)
+        with self._lock:
+            copia = sqlite3.connect(tmp)
+            self._db.backup(copia)
+            copia.close()
+        os.replace(tmp, destino)
+        for viejo in sorted(carpeta.glob("midia-*.db"))[:-dias]:
+            viejo.unlink()
 
     def callado(self):
         ahora, aj = self.ahora(), self.ajustes()

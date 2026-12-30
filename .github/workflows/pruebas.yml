@@ -11,4 +11,11 @@ jobs:
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt -r requirements-pruebas.txt
       - run: python -m pytest -q
+        env:
+          PRIVADO: ${{ secrets.PRIVADO }}
       - run: docker build -t mi-dia:ci .
+      - name: La imagen arranca sin root y habla sin internet
+        run: |
+          docker run --rm --network none mi-dia:ci python -c "
+          from pathlib import Path; from midia.voz import Voz
+          v = Voz(Path('/datos'), 's', 'es_MX-claude-high'); s = v.duracion(v.audio('Es hora de estudiar.')); print(s); assert s > 0.5"

@@ -6,23 +6,23 @@ from datetime import datetime, timedelta
 
 from . import calendario
 from .celular import en_red
-from .nucleo import VENTANA, Invalido
+from .nucleo import Invalido
 from .voz import SalidaNavegador, ip_local, reproducir_cast
 
 log = logging.getLogger("midia.motor")
 
 
 class Motor:
-    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre=""):
+    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None):
         self.n, self.voz, self.notif, self.puerto, self.icals = nucleo, voz, notificador, puerto, list(icals)
-        self.nombre = nombre
+        self.nombre, self.respaldos, self._seguidas = nombre, respaldos, 0
         self.navegador = SalidaNavegador()
         self._hablar, self._fallos = threading.Lock(), {}
         self.calendarios = [{"calendario": i + 1, "ultima_lectura": None, "error": None}
                             for i in range(len(self.icals))]
         self.ultimo_tick, self.en_casa, self._visto, self._perdido = None, True, time.monotonic(), []
         self._notificados = {}  # bloque: hora del aviso que ya le llegó al celular
-        self.alto = threading.Event()
+        self.voz_mal, self.alto = False, threading.Event()
 
     # --- salidas ----------------------------------------------------------
     def _base(self, destino="192.168.0.1"):
@@ -59,6 +59,18 @@ class Motor:
     def notificar(self, texto, bloque=None, botones=()):
         self.notif.enviar(texto, self.base_celular(), bloque, botones)
 
+    def permiso_para_hablar(self):
+        """Lo que una IA no puede saltarse con `decir`. Desde el panel sí se puede."""
+        motivo = self.n.callado() or (None if self.en_casa else "no hay nadie en casa") \
+            or ("modo sombra" if self.n.ajustes()["modo"] == "sombra" else None)
+        if motivo:
+            raise Invalido(f"Ahora no se habla: {motivo}")
+
+    def _sombra(self, avisos):
+        a = avisos[-1]
+        voz = avisos[0]["via"] == "voz" and self.en_casa and a["lugar"] != "fuera"
+        return "SOMBRA, habría " + (f"hablado {a['lugar'] or 'donde sea'}" if voz else "notificado")
+
     def _entregar(self, avisos):
         """Voz si está en casa; si no se puede hablar, notificación. Devuelve dónde quedó."""
         avisos = [a for a in avisos if not self._ya_lo_sabe(a)]
@@ -72,8 +84,8 @@ class Motor:
             except Exception as e:
                 error = e
         try:
-            self.notificar(texto, ultimo["bloque"], ultimo["botones"])
-            for a in avisos:
+            for a in avisos:  # una por bloque, para que cada una lleve sus propios botones
+                self.notificar(a["texto"], a["bloque"], a["botones"])
                 self._notificados[a["bloque"]] = a.get("cuando")
             return "notificado"
         except Exception as e:
@@ -88,22 +100,25 @@ class Motor:
     # --- reloj ------------------------------------------------------------
     def tick(self):
         self.n.aplicar_plantilla_si_falta()
+        aj = self.n.ajustes()
+        sombra = aj["modo"] == "sombra" and not aj["oir_en_panel"]
         avisos, motivo = self.n.pendientes(), self.n.callado()
         if avisos and motivo:
             self.n.dar_por_dichos(avisos, f"callado ({motivo})")
         elif avisos:
             for grupo in self._grupos(avisos):
                 try:
-                    self.n.dar_por_dichos(grupo, self._entregar(grupo))
+                    self.n.dar_por_dichos(grupo, self._sombra(grupo) if sombra else self._entregar(grupo))
+                    self._seguidas = 0
                     for a in grupo:
                         self._fallos.pop(a["clave"], None)
                 except Exception as e:  # se reintenta mientras dure la ventana
                     log.warning("No se pudo avisar: %s", e)
                     for a in grupo:
                         self._fallos[a["clave"]] = (a, str(e))
-        limite = self.n.ahora() - VENTANA
         for clave, (a, error) in list(self._fallos.items()):
-            if a["cuando"] < limite:
+            if self.n.ahora() - a["cuando"] > a["ventana"]:
+                self._seguidas += 1
                 self.n.dar_por_dichos([a], "FALLÓ", f"{a['texto']} [{error}]")
                 del self._fallos[clave]
         notas = self.n.cerrar_vencidos()
@@ -128,7 +143,7 @@ class Motor:
                 self.en_casa = True
                 self.n.anotar("sistema", "presencia", "volvió a casa")
                 notas, self._perdido = self._perdido, []
-                if notas and not self.n.callado():
+                if notas and not self.n.callado() and self.n.ajustes()["modo"] == "real":
                     try:
                         self._entregar([{"texto": f"Hola {self.nombre}".strip() + ". Mientras no estabas: " + ". ".join(notas[-4:]) + ".",
                                          "via": "voz", "lugar": "", "bloque": None, "botones": []}])
@@ -149,12 +164,26 @@ class Motor:
             except Exception as e:  # se quedan los eventos de la última lectura buena
                 info["error"] = type(e).__name__  # sin el mensaje: podría traer la dirección secreta
                 log.warning("Calendario %s: %s", i + 1, type(e).__name__)
+        self.n.acomodar_eventos()
         return self.calendarios
+
+    def problemas(self):
+        """Lo que está mal aunque el reloj siga vivo. Para Uptime Kuma."""
+        ahora, p = self.n.ahora(), []
+        for c in self.calendarios:
+            u = c["ultima_lectura"]
+            if c["error"] and (not u or ahora - datetime.strptime(u, "%Y-%m-%dT%H:%M") > timedelta(hours=6)):
+                p.append(f"calendario {c['calendario']} sin leerse")
+        if self._seguidas >= 2:
+            p.append(f"{self._seguidas} avisos seguidos sin entregar")
+        if self.voz_mal:
+            p.append("la voz no carga")
+        return p
 
     def estado(self):
         ahora = self.n.ahora()
         return {"ahora": ahora.strftime("%Y-%m-%dT%H:%M:%S"), "ultimo_tick": self.ultimo_tick,
-                "en_casa": self.en_casa, "callado": self.n.callado(), "notificaciones": self.notif.listo,
+                "en_casa": self.en_casa, "callado": self.n.callado(), "problemas": self.problemas(), "notificaciones": self.notif.listo,
                 "ajustes": self.n.ajustes(), "calendarios": self.calendarios,
                 "proximos_avisos": [{"cuando": a["cuando"].strftime("%Y-%m-%dT%H:%M"), "texto": a["texto"]}
                                     for a in self.n.avisos(ahora, ahora + timedelta(hours=24)) if a["via"] == "voz"][:5],
@@ -172,6 +201,12 @@ class Motor:
         def ver_celular():
             ip = self.n.ajustes()["celular_ip"]
             self.presencia(en_red(ip) if ip else True)
-        tareas = [(self.tick, 5), (ver_celular, 45)] + ([(self.leer_calendarios, 600)] if self.icals else [])
+        def mantener():
+            if self.respaldos:
+                self.n.respaldar(self.respaldos)
+            self.voz_mal = True
+            self.voz.preparar()
+            self.voz_mal = False
+        tareas = [(self.tick, 5), (ver_celular, 45), (mantener, 3600)] + ([(self.leer_calendarios, 600)] if self.icals else [])
         for t in tareas:
             threading.Thread(target=bucle, args=t, daemon=True).start()

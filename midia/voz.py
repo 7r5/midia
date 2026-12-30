@@ -21,11 +21,18 @@ class Voz:
         self.voces.mkdir(parents=True, exist_ok=True)
         self.secreto, self.modelo = secreto.encode(), modelo
         self._voz, self._lock = None, threading.Lock()
+        self.incluidas = Path(os.environ.get("VOCES_INCLUIDAS") or "/voces")  # vienen dentro de la imagen de Docker
+
+    def preparar(self):
+        with self._lock:
+            self._cargar()
 
     def _cargar(self):
         if self._voz is None:
             from piper_tts import PiperVoice
-            onnx = self.voces / f"{self.modelo}.onnx"
+            onnx = self.incluidas / f"{self.modelo}.onnx"
+            if not onnx.exists():
+                onnx = self.voces / f"{self.modelo}.onnx"
             if not (onnx.exists() and Path(f"{onnx}.json").exists()):
                 log.info("Descargando la voz %s (solo la primera vez)", self.modelo)
                 tmp = self.voces / "tmp"
@@ -151,7 +158,7 @@ def buscar_bocinas():
     casts, browser = pychromecast.get_chromecasts(timeout=6, tries=1)
     try:
         return [{"nombre": c.cast_info.friendly_name, "modelo": c.cast_info.model_name,
-                 "ip": c.cast_info.host} for c in casts]
+                 "ip": c.cast_info.host, "solo_audio": c.cast_info.cast_type == "audio"} for c in casts]
     finally:
         for c in casts:
             c.disconnect(timeout=1)

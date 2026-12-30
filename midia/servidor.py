@@ -106,7 +106,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     voz = voz or Voz(datos, secreto, os.environ.get("VOZ") or "es_MX-claude-high")
     env = os.environ.get
     notificador = notificador or Notificador(env("NTFY_URL", ""), env("NTFY_TEMA", ""), env("NTFY_TOKEN", ""), secreto)
-    motor, refri = Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip()), Refri(n)
+    motor, refri = Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(),
+                          datos / "respaldos"), Refri(n)
     mcp = MCPServer("mi-dia", title="Mi Día", instructions=INSTRUCCIONES.replace("NOMBRE", motor.nombre or "el usuario"))
     funciones = {}
 
@@ -183,7 +184,9 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
 
     @herramienta
     def decir(texto: str, lugar: Literal["", "arriba", "abajo"] = "") -> dict:
-        """Dice algo por la bocina ahora mismo, aunque esté en pausa. No lo uses de noche ni durante citas."""
+        """Dice algo por la bocina ahora mismo. Se niega de noche, en pausa, en citas o si no hay nadie en casa."""
+        if quien.get() not in HUMANOS:
+            motor.permiso_para_hablar()
         donde = motor.hablar(texto, lugar)
         n.anotar(quien.get(), "decir", texto)
         return {"dicho": texto, "en": donde}
@@ -340,6 +343,10 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         vivo = bool(t) and n.ahora() - datetime.strptime(t, "%Y-%m-%dT%H:%M:%S") < timedelta(minutes=5)
         return JSONResponse({"vivo": vivo}, 200 if vivo else 503)
 
+    async def salud_todo(request):
+        p = motor.problemas()
+        return JSONResponse({"problemas": p}, 503 if p else 200)
+
     # La protección por Host se apaga porque el nombre cambia con Tailscale; aquí manda la clave.
     mcp_app = mcp.streamable_http_app(stateless_http=True, json_response=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
@@ -353,7 +360,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             motor.alto.set()
 
     web = Starlette(lifespan=vida, routes=[
-        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/salud", salud),
+        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/salud", salud), Route("/salud/todo", salud_todo),
         Route("/audio/{nombre}", audio), Route("/accion/{permiso}", accion, methods=["POST"]),
         Route("/casa/conectar", casa_conectar, methods=["POST"]), Route("/casa", casa, methods=["GET", "POST"]),
         Route("/api-altavoz", altavoz), Route("/api/{nombre}", api, methods=["POST"]), Mount("/", mcp_app)])
@@ -366,7 +373,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         return hallado
 
     async def puerta(scope, receive, send):
-        """/api es solo del panel. /mcp es de las IA, con cabecera Bearer o /mcp/<clave>. /casa es del refri."""
+        """/api es solo del panel. /mcp es de las IA, con cabecera Bearer (o /mcp/<clave> si CLAVE_EN_RUTA=1). /casa es del refri."""
         ruta = scope.get("path", "")
         if scope["type"] != "http" or not re.match(r"/(mcp|api|api-altavoz|casa)(/|$)", ruta) or ruta == "/casa/conectar":
             return await web(scope, receive, send)
@@ -378,7 +385,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         else:
             a = cab.get(b"authorization", "")
             clave = a[7:] if a[:7].lower() == "bearer " else ""
-            if ruta.startswith("/mcp/"):
+            if ruta.startswith("/mcp/") and os.environ.get("CLAVE_EN_RUTA") == "1":
                 clave = ruta[5:].strip("/")
                 scope = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
             nombre = dueno(clave)
