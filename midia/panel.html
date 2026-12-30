@@ -29,6 +29,7 @@ ul{list-style:none;padding:0;margin:0}#app details li,#app details ul+button{mar
 #dia.linea summary{grid-template-columns:1fr auto;padding:10px 14px;min-height:0;align-items:start}#dia.linea summary .punto,#dia.linea summary time{display:none}#dia.linea .dentro{padding:0 14px 14px}
 #dia.linea li.ya details{background:none;border-left-color:var(--l);box-shadow:inset 0 0 0 1px var(--l)}#dia.linea li.libre{color:var(--s);font-size:16px;align-items:center}#dia.linea li.libre span{border-left:2px dashed var(--l);margin-left:2px;padding-left:18px;height:100%;display:flex;align-items:center}
 .marca{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--r);z-index:1;pointer-events:none}.marca span{position:absolute;left:0;top:-13px;background:var(--r);color:var(--f);font-size:14px;font-weight:700;line-height:24px;padding:0 6px;border-radius:6px}
+.mano>summary{cursor:pointer;color:var(--s);padding:12px 0}
 details.mas{border-top:1px solid var(--l);margin-top:20px}details.mas+details.mas{margin-top:0}details.mas>summary{cursor:pointer;padding:14px 0;font-weight:700}
 #app[data-dos] .solo1{display:none}#sombra{background:var(--c);border-radius:14px;padding:14px}#sombra button{margin-top:10px;display:block}[hidden]{display:none!important}
 </style>
@@ -44,8 +45,8 @@ details.mas{border-top:1px solid var(--l);margin-top:20px}details.mas+details.ma
 <select id="a-tipo" aria-label="Tipo"></select><select id="a-lugar" aria-label="Lugar"><option value="">Donde sea</option><option>arriba</option><option>abajo</option><option>fuera</option></select>
 <input id="a-dia" type="date" aria-label="Día" required><button class="p">Agregar</button></form></details>
 <details class="mas"><summary>Aparatos</summary>
-<div class="solo1"><h2>Bocinas</h2><ul id="bocinas"></ul><button id="buscar">Buscar en la red</button><ul id="halladas"></ul></div>
-<h2>Celular</h2><div class="fila"><input id="cel" placeholder="IP del celular en tu Wi-Fi" aria-label="IP del celular"><button id="cel-g">Guardar</button><button id="cel-p">Probar notificación</button></div>
+<div class="solo1"><h2>Bocinas</h2><ul id="bocinas"></ul><button id="buscar">Buscar en la red</button><details class="mano"><summary>No aparece la mía</summary><div class="fila"><input id="b-ip" inputmode="decimal" placeholder="IP de la bocina o tele" aria-label="IP de la bocina o tele"><button id="b-ver">Agregar por IP</button></div></details><ul id="halladas"></ul></div>
+<h2>Celular</h2><p class="s">Para saber si estás en casa. <span id="cel-hoy"></span></p><div class="fila"><button id="cel-este" class="p">Usar este teléfono</button><button id="cel-p">Probar notificación</button></div><details class="mano"><summary>Escribir la IP a mano</summary><div class="fila"><input id="cel" placeholder="IP del celular en tu Wi-Fi" aria-label="IP del celular"><button id="cel-g">Guardar</button></div></details>
 <div class="solo1"><h2>Refri</h2><p class="s">Abre en el refri <span id="dir"></span></p><button id="refri">Conectar refri</button> <b id="codigo"></b></div>
 <h2>Probar en este aparato</h2><div class="fila"><button id="oir">Oír los avisos aquí</button><input id="texto" value="Hola, este es un aviso" aria-label="Texto"><button id="decir">Decir</button></div>
 <div class="solo1" id="asombra"><h2>Silencio total</h2><p class="s">Regresa al modo sombra: anota todo, pero no habla ni notifica a nadie.</p><button id="asombra-b">Volver a modo sombra</button></div>
@@ -103,7 +104,7 @@ async function pinta(){const pedido=sel,[d,e,o]=await Promise.all([api("ver_dia"
  if(!$("dia").children.length)$("dia").append(el("li",dif==0?"No hay nada planeado para hoy.":dif>0?"Todavía no hay nada planeado para este día.":"No quedó nada registrado de este día."));
  $("choques").textContent=D.choques.join(". ");
  pausado=(e.callado||"").startsWith("en pausa");$("pausa").textContent=pausado?"Quitar pausa":"Pausar 1 hora";
- if(document.activeElement!=$("cel"))$("cel").value=aj.celular_ip;
+ $("cel-hoy").textContent=aj.celular_ip?"Guardado: "+aj.celular_ip+".":"Todavía no hay ninguno.";if(document.activeElement!=$("cel"))$("cel").value=aj.celular_ip;
  $("bocinas").replaceChildren(...aj.bocinas.map((b,i)=>{const li=el("li"),f=el("div",null,"fila"),pon=c=>ajusta({bocinas:aj.bocinas.map((x,j)=>j==i?{...x,...c}:x)});
   li.append(el("b",b.nombre),el("span"," "+b.lugar+", "+b.ip,"s"));const v=el("input");v.type="number";v.min=0;v.max=100;v.value=b.volumen;v.setAttribute("aria-label","Volumen");v.onchange=haz(()=>pon({volumen:+v.value}));
   const l=el("label"),k=el("input");k.type="checkbox";k.checked=b.solo_si_libre;k.onchange=haz(()=>pon({solo_si_libre:k.checked}));l.append(k,"Solo si está libre");
@@ -122,9 +123,10 @@ let seguro=0;$("nopuedo").onclick=haz(async()=>{if(Date.now()-seguro>6000){segur
 $("deshacer").onclick=haz(async()=>{const r=await api("deshacer");return "Se deshizo: "+r.deshecho+" (de "+r.de+")"});
 $("agregar").onsubmit=haz(async()=>{ await api("agregar_bloque",{fecha:$("a-dia").value,bloque:{titulo:$("a-t").value,inicio:$("a-i").value,fin:$("a-f").value,tipo:$("a-tipo").value,lugar:$("a-lugar").value}});$("agregar").reset();$("a-dia").value=sel||hoyEs});
 $("a-tipo").append(...["quehacer","comida","trabajo","estudio","ejercicio","cita","stream","creativo","juego","descanso","otro"].map(t=>el("option",t)));
-$("buscar").onclick=haz(async()=>{const r=await api("buscar_bocinas_en_red");$("halladas").replaceChildren(...(r.bocinas.length?r.bocinas.map(b=>{const li=el("li"),f=el("div",null,"fila");li.append(el("span",b.nombre+" ("+b.modelo+"), "+b.ip));
- for(const l of["arriba","abajo"])f.append(bot("Usar "+l,()=>ajusta({bocinas:[...aj.bocinas.filter(x=>x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!b.solo_audio}]})));li.append(f);return li}):[el("li","No encontré bocinas.")]))});
-let hablar=0;$("real").onclick=haz(async()=>{if(Date.now()-hablar>6000){hablar=Date.now();return "Toca otra vez para que empiece a hablar y notificar de verdad."}hablar=0;await ajusta({modo:"real"})});$("asombra-b").onclick=haz(()=>ajusta({modo:"sombra"}));$("cel-g").onclick=haz(()=>ajusta({celular_ip:$("cel").value.trim()}));$("cel-p").onclick=haz(async()=>{await api("probar_celular");return "Enviada"});
+const muestra=r=>$("halladas").replaceChildren(...(r.bocinas.length?r.bocinas.map(b=>{const li=el("li"),f=el("div",null,"fila");li.append(el("span",b.nombre+" ("+b.modelo+"), "+b.ip));
+ for(const l of["arriba","abajo"])f.append(bot("Usar "+l,async()=>{await ajusta({bocinas:[...aj.bocinas.filter(x=>x.ip!=b.ip&&x.nombre!=b.nombre),{nombre:b.nombre,lugar:l,ip:b.ip,volumen:45,solo_si_libre:!b.solo_audio}]});$("halladas").replaceChildren()}));li.append(f);return li}):[el("li","Busqué y no contestó ninguna. Revisa que estén prendidas y en el mismo Wi-Fi.")]));
+$("buscar").onclick=haz(async()=>{msg("Buscando, tarda unos segundos…");muestra(await api("buscar_bocinas_en_red"))});$("b-ver").onclick=haz(async()=>muestra(await api("ver_bocina",{ip:$("b-ip").value.trim()})));
+let hablar=0;$("real").onclick=haz(async()=>{if(Date.now()-hablar>6000){hablar=Date.now();return "Toca otra vez para que empiece a hablar y notificar de verdad."}hablar=0;await ajusta({modo:"real"})});$("asombra-b").onclick=haz(()=>ajusta({modo:"sombra"}));$("cel-este").onclick=haz(async()=>{const r=await api("usar_este_celular");return "Listo: este teléfono es "+r.celular_ip+". Resérvale esa IP en tu router."});$("cel-g").onclick=haz(()=>ajusta({celular_ip:$("cel").value.trim()}));$("cel-p").onclick=haz(async()=>{await api("probar_celular");return "Enviada"});
 $("dir").textContent=location.host+"/refri";$("refri").onclick=haz(async()=>{$("codigo").textContent=(await api("conectar_refri")).codigo;return "El código sirve 10 minutos"});
 $("entrar").onsubmit=async e=>{e.preventDefault();clave=$("clave").value.trim();try{await pinta();try{localStorage.setItem("midia",clave)}catch{}dentro=true;ver()}catch(x){msg(x.message,1)}};
 $("app").hidden=true;pinta().then(()=>{dentro=true;ver()}).catch(e=>{if(clave){dentro=true;ver()}msg(e.message,!!clave)});setInterval(()=>dentro&&!document.hidden&&pinta().catch(e=>msg(e.message,1)),20000);document.addEventListener("visibilitychange",()=>dentro&&!document.hidden&&pinta().catch(()=>{}));

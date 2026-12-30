@@ -23,7 +23,7 @@ Ojo: la IA que tenga tu clave ve tu día completo. Si es la IA de otra persona, 
 2. Menú del navegador > **Agregar a pantalla de inicio**.
 3. Instala la app **ntfy**, agrega el servidor `http://IP-DEL-SERVIDOR:8788` y suscríbete a tu tema.
 4. En Android: Ajustes > Batería, y pon ntfy en **nunca suspender**.
-5. En el panel: Aparatos > Celular, escribe la IP de tu celular, guarda y toca **Probar notificación**.
+5. En el panel, desde tu celular y en el Wi-Fi de la casa: Aparatos > **Usar este teléfono**, y luego **Probar notificación**.
 
 **Desde fuera de casa:** si quien administra puso Cloudflare Access, abre esa dirección, entra con tu correo y ya. No pide clave.
 

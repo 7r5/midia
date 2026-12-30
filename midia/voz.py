@@ -151,15 +151,3 @@ def reproducir_cast(ip, url, volumen, duracion, solo_si_libre=False):
                 cast.set_volume(anterior)
         finally:
             cast.disconnect(timeout=5)
-
-
-def buscar_bocinas():
-    import pychromecast
-    casts, browser = pychromecast.get_chromecasts(timeout=6, tries=1)
-    try:
-        return [{"nombre": c.cast_info.friendly_name, "modelo": c.cast_info.model_name,
-                 "ip": c.cast_info.host, "solo_audio": c.cast_info.cast_type == "audio"} for c in casts]
-    finally:
-        for c in casts:
-            c.disconnect(timeout=1)
-        browser.stop_discovery()

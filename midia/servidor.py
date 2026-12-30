@@ -27,11 +27,14 @@ from starlette.routing import Mount, Route
 from .acceso import Acceso
 from .celular import Notificador
 from .motor import Motor
-from .nucleo import HUMANOS, Invalido, Nucleo
-from .voz import Voz, buscar_bocinas, esta_libre, estado_bocina, ip_local, reproducir_cast
+from .nucleo import HUMANOS, Invalido, Nucleo, ip_privada
+from .red import buscar_bocinas, datos_bocina
+from .voz import Voz, esta_libre, estado_bocina, ip_local, reproducir_cast
 
+log = logging.getLogger("midia.servidor")
 quien: ContextVar[str] = ContextVar("quien", default="desconocido")
 persona: ContextVar[int] = ContextVar("persona", default=1)
+desde: ContextVar[str] = ContextVar("desde", default="")  # IP de quien llama, solo si llama directo en la red
 
 
 class DeQuienLlama:
@@ -274,6 +277,25 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         return {"bocinas": buscar_bocinas()}
 
     @herramienta(solo_panel=True, solo_principal=True)
+    def ver_bocina(ip: str) -> dict:
+        """Para agregar una que la búsqueda no encontró."""
+        if not ip_privada(ip):
+            raise Invalido("Escribe una IP de tu red, por ejemplo 192.168.1.50")
+        b = datos_bocina(ip)
+        if not b:
+            raise Invalido(f"En {ip} no contestó nada con Google Cast. Revisa la IP y que esté prendida.")
+        return {"bocinas": [b]}
+
+    @herramienta(solo_panel=True)
+    def usar_este_celular() -> dict:
+        """Guarda la IP del aparato que tiene abierto el panel."""
+        ip = desde.get()
+        if not ip_privada(ip) or ip.startswith("127."):
+            raise Invalido("No puedo ver la IP de este teléfono. Ábrelo en el Wi-Fi de la casa, con la dirección local "
+                           "del servidor y sin VPN; por internet no se puede.")
+        return n.cambiar_ajustes({"celular_ip": ip}, quien.get())
+
+    @herramienta(solo_panel=True, solo_principal=True)
     def probar_bocina(nombre: str) -> dict:
         """Dice una frase aunque la tele esté en uso, y enseña qué informa el aparato."""
         b = next((b for b in n.ajustes()["bocinas"] if b["nombre"] == nombre), None)
@@ -309,6 +331,9 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             r = await run_in_threadpool(f, **await cuerpo(request))
         except (ValidationError, ValueError, TypeError) as e:
             return JSONResponse({"error": f"Datos inválidos: {e}"}, 400)
+        except Exception:
+            log.exception("Falló %s", request.path_params["nombre"])
+            return JSONResponse({"error": "Algo falló en el servidor; quedó en su registro"}, 500)
         return JSONResponse(r, 400 if "error" in r else 200)
 
     async def altavoz(request):
@@ -469,12 +494,16 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
                 nombre = None
         if not nombre:
             return await JSONResponse({"error": "Clave incorrecta"}, 401)(scope, receive, send)
+        # Detrás de un túnel o proxy la IP sería la del propio servidor o la de afuera.
+        directo = not {b"cf-connecting-ip", b"x-forwarded-for", b"cf-ray"} & cab.keys()
+        marca3 = desde.set((scope.get("client") or ("",))[0] if directo else "")
         marca, marca2 = quien.set(nombre), persona.set(1 if nombre == "refri" else cual)
         try:
             await web(scope, receive, send)
         finally:
             quien.reset(marca)
             persona.reset(marca2)
+            desde.reset(marca3)
 
     puerta.web, puerta.motor, puerta.motores = web, motores[1], motores
     return puerta
