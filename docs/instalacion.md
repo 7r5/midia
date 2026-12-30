@@ -20,6 +20,14 @@ Así puede correr junto a otro sistema de avisos y compararse. Se cambia en el p
 Los puertos no se abren a internet. Para contestar notificaciones fuera de casa, usar Tailscale en el celular y poner
 esa dirección del NAS en el ajuste `url_celular`; ntfy también tiene que alcanzarse por ahí.
 
+## Segunda persona
+1. `./generar-claves.sh --segunda`, llenar `NOMBRE_2` (y `CALENDARIOS_2`, si quiere) y `docker compose up -d`.
+2. En su celular: la misma dirección, con la clave `panel2`. En ntfy, el tema `NTFY_TEMA_2`.
+3. La IA se conecta aparte, con la clave `muse2`. Cada clave solo ve y cambia el horario de su dueño.
+
+Son dos bases separadas. Se comparten las bocinas, el modo sombra y el refri, que se manejan desde el panel principal.
+Los avisos dicen el nombre, y si una duerme o está en una cita, los de la otra le llegan al celular.
+
 ## Respaldo
 Cada día queda una copia en `datos/respaldos/` (14 días). Está en el mismo disco: conviene copiarla fuera del NAS.
 Restaurar: `docker compose stop mi-dia`, borrar `datos/midia.db-wal` y `-shm`, copiar el respaldo como `datos/midia.db`

@@ -310,9 +310,9 @@ def test_refri_solo_ve_casa(web, n):
     cod = c.post("/api/conectar_refri", headers={"Authorization": "Bearer " + "p" * 30}, json={}).json()["codigo"]
     assert c.post("/casa/conectar", json={"codigo": "x"}).status_code == 401
     assert c.post("/casa/conectar", json={"codigo": cod}).status_code == 200
-    assert [x["titulo"] for x in c.get("/casa").json()["bloques"]] == ["trastes"]
-    assert c.post("/casa", json={"id": s, "estado": "hecho"}).status_code == 400
-    assert c.post("/casa", json={"id": t, "estado": "hecho"}).json()["bloques"][0]["estado"] == "hecho"
+    assert [x["titulo"] for x in c.get("/casa").json()["personas"][0]["bloques"]] == ["trastes"]
+    assert c.post("/casa", json={"persona": 1, "id": s, "estado": "hecho"}).status_code == 400
+    assert c.post("/casa", json={"persona": 1, "id": t, "estado": "hecho"}).json()["personas"][0]["bloques"][0]["estado"] == "hecho"
     assert c.post("/api/estado").status_code == 401
 
 

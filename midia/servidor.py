@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta
@@ -29,8 +30,19 @@ from .nucleo import HUMANOS, Invalido, Nucleo
 from .voz import Voz, buscar_bocinas, esta_libre, estado_bocina, ip_local, reproducir_cast
 
 quien: ContextVar[str] = ContextVar("quien", default="desconocido")
+persona: ContextVar[int] = ContextVar("persona", default=1)
 
-INSTRUCCIONES = """Mi Día lleva el horario de NOMBRE y se lo recuerda por voz en su casa.
+
+class DeQuienLlama:
+    """n y motor siempre son los de la persona dueña de la clave: nadie puede pedir los de la otra."""
+    def __init__(self, motores, cual):
+        self._de = lambda: cual(motores[persona.get()])
+
+    def __getattr__(self, nombre):
+        return getattr(self._de(), nombre)
+
+INSTRUCCIONES = """Mi Día lleva el horario de una persona y se lo recuerda por voz en su casa. Tu clave es de una sola
+persona (estado dice cuál); si hay otra en casa, su horario va con otra clave.
 Para armar un día: lee leer_reglas, luego ver_dia (trae los eventos de su calendario) y al final planear_dia.
 Horas en HH:MM de 24 horas, hora local; fechas AAAA-MM-DD. Si no sabes la fecha, usa estado.
 Puedes cambiar sin permiso lo que generó una IA. Las citas y lo que puso el usuario no se tocan.
@@ -68,6 +80,8 @@ def leer_claves(texto):
         claves[nombre] = clave
     if "panel" not in claves:
         raise SystemExit("Falta CLAVES con una clave 'panel'. Corre ./generar-claves.sh")
+    if len(set(claves.values())) != len(claves):
+        raise SystemExit("Dos claves de CLAVES son iguales; cada quien necesita la suya")
     return claves
 
 
@@ -98,7 +112,9 @@ class Refri:
         return bool(buena and clave and hmac.compare_digest(clave.encode(), buena.encode()))
 
 
-def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=None, notificador=None, arrancar=True):
+def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=None, notificador=None, arrancar=True,
+          icals2=()):
+    """Claves: panel, muse, claude... son de la primera persona; panel2, muse2... de la segunda, si existe."""
     datos.mkdir(parents=True, exist_ok=True)
     n = nucleo or Nucleo(str(datos / "midia.db"))
     secreto = n.kv("secreto") or os.urandom(32).hex()
@@ -106,15 +122,26 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     voz = voz or Voz(datos, secreto, os.environ.get("VOZ") or "es_MX-claude-high")
     env = os.environ.get
     notificador = notificador or Notificador(env("NTFY_URL", ""), env("NTFY_TEMA", ""), env("NTFY_TOKEN", ""), secreto)
-    motor, refri = Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(),
-                          datos / "respaldos"), Refri(n)
-    mcp = MCPServer("mi-dia", title="Mi Día", instructions=INSTRUCCIONES.replace("NOMBRE", motor.nombre or "el usuario"))
+    turno = threading.Lock()  # una sola voz a la vez en toda la casa
+    motores = {1: Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(), datos / "respaldos", turno)}
+    if "panel2" in claves:
+        n2 = Nucleo(str(datos / "midia-2.db"), n.ahora, casa=n)
+        secreto2 = n2.kv("secreto") or os.urandom(32).hex()
+        n2.guardar_kv("secreto", secreto2)
+        aviso2 = Notificador(env("NTFY_URL", ""), env("NTFY_TEMA_2", ""), env("NTFY_TOKEN", ""), secreto2, 2)
+        motores[2] = Motor(n2, voz, aviso2, puerto, icals2, env("NOMBRE_2", "").strip(), datos / "respaldos" / "2", turno)
+        motores[1].otros, motores[2].otros = [motores[2]], [motores[1]]
+    refri = Refri(n)
+    n, motor = DeQuienLlama(motores, lambda m: m.n), DeQuienLlama(motores, lambda m: m)
+    mcp = MCPServer("mi-dia", title="Mi Día", instructions=INSTRUCCIONES)
     funciones = {}
 
-    def herramienta(f=None, *, solo_panel=False):
+    def herramienta(f=None, *, solo_panel=False, solo_principal=False):
         def deco(f):
             @wraps(f)
             def segura(*a, **k):
+                if solo_principal and persona.get() != 1:
+                    return {"error": "Eso se cambia desde el panel principal"}
                 try:
                     return f(*a, **k)
                 except (Invalido, RuntimeError) as e:
@@ -239,11 +266,11 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     def cambiar_ajustes(cambios: dict) -> dict:
         return n.cambiar_ajustes(cambios, quien.get())
 
-    @herramienta(solo_panel=True)
+    @herramienta(solo_panel=True, solo_principal=True)
     def buscar_bocinas_en_red() -> dict:
         return {"bocinas": buscar_bocinas()}
 
-    @herramienta(solo_panel=True)
+    @herramienta(solo_panel=True, solo_principal=True)
     def probar_bocina(nombre: str) -> dict:
         """Dice una frase aunque la tele esté en uso, y enseña qué informa el aparato."""
         b = next((b for b in n.ajustes()["bocinas"] if b["nombre"] == nombre), None)
@@ -260,7 +287,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         motor.notificar("Prueba de Mi Día. Si la ves, funciona.")
         return {"enviado": True}
 
-    @herramienta(solo_panel=True)
+    @herramienta(solo_panel=True, solo_principal=True)
     def conectar_refri() -> dict:
         return {"codigo": refri.nuevo_codigo()}
 
@@ -302,10 +329,12 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
 
     async def accion(request):
         """Botones de la notificación."""
-        permiso = notificador.leer_enlace(request.path_params["permiso"])
+        p = request.path_params["persona"]
+        permiso = motores[p].notif.leer_enlace(request.path_params["permiso"]) if p in motores else None
         if not permiso:
             return PlainTextResponse("Este botón ya venció", 403)
         id, que = permiso
+        persona.set(p)
         try:
             if que == "mas15":
                 await run_in_threadpool(n.mas_tiempo, 15, "celular", id)
@@ -316,16 +345,22 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         return PlainTextResponse("Listo")
 
     async def casa(request):
+        def todos():
+            return JSONResponse({"ahora": motores[1].n.ver_casa()["ahora"], "personas": [
+                {"id": i, "nombre": m.nombre or f"Persona {i}", "bloques": m.n.ver_casa()["bloques"]}
+                for i, m in motores.items()]})
         if request.method == "GET":
-            return JSONResponse(n.ver_casa())
+            return todos()
         try:
             d = await cuerpo(request)
-            if d.get("estado") not in ("hecho", "pendiente") or type(d.get("id")) is not int:
-                raise ValueError("id o estado")
+            if d.get("estado") not in ("hecho", "pendiente") or type(d.get("id")) is not int \
+                    or d.get("persona") not in motores:
+                raise ValueError("id, persona o estado")
+            persona.set(d["persona"])
             await run_in_threadpool(n.marcar_bloque, d["id"], d["estado"], "refri", True)
         except ValueError as e:
             return JSONResponse({"error": str(e)}, 400)
-        return JSONResponse(n.ver_casa())
+        return todos()
 
     async def casa_conectar(request):
         try:
@@ -338,13 +373,19 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
         r.set_cookie("refri", clave, max_age=5 * 365 * 86400, httponly=True, samesite="strict")
         return r
 
+    async def fuente(request):
+        ruta = Path(__file__).with_name("fuentes") / request.path_params["nombre"]
+        if ruta.suffix != ".woff2" or not ruta.exists():
+            return JSONResponse({"error": "No existe"}, 404)
+        return FileResponse(ruta, media_type="font/woff2", headers={"Cache-Control": "max-age=31536000"})
+
     async def salud(request):
-        t = motor.ultimo_tick
-        vivo = bool(t) and n.ahora() - datetime.strptime(t, "%Y-%m-%dT%H:%M:%S") < timedelta(minutes=5)
+        vivo = all(m.ultimo_tick and m.n.ahora() - datetime.strptime(m.ultimo_tick, "%Y-%m-%dT%H:%M:%S")
+                   < timedelta(minutes=5) for m in motores.values())
         return JSONResponse({"vivo": vivo}, 200 if vivo else 503)
 
     async def salud_todo(request):
-        p = motor.problemas()
+        p = [f"persona {i}: {x}" for i, m in motores.items() for x in m.problemas()]
         return JSONResponse({"problemas": p}, 503 if p else 200)
 
     # La protección por Host se apaga porque el nombre cambia con Tailscale; aquí manda la clave.
@@ -355,13 +396,15 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     async def vida(app):
         async with mcp_app.router.lifespan_context(mcp_app):
             if arrancar:
-                motor.arrancar()
+                for m in motores.values():
+                    m.arrancar()
             yield
-            motor.alto.set()
+            for m in motores.values():
+                m.alto.set()
 
     web = Starlette(lifespan=vida, routes=[
-        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/salud", salud), Route("/salud/todo", salud_todo),
-        Route("/audio/{nombre}", audio), Route("/accion/{permiso}", accion, methods=["POST"]),
+        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/fuentes/{nombre}", fuente), Route("/salud", salud), Route("/salud/todo", salud_todo),
+        Route("/audio/{nombre}", audio), Route("/accion/{persona:int}/{permiso}", accion, methods=["POST"]),
         Route("/casa/conectar", casa_conectar, methods=["POST"]), Route("/casa", casa, methods=["GET", "POST"]),
         Route("/api-altavoz", altavoz), Route("/api/{nombre}", api, methods=["POST"]), Mount("/", mcp_app)])
 
@@ -388,18 +431,21 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             if ruta.startswith("/mcp/") and os.environ.get("CLAVE_EN_RUTA") == "1":
                 clave = ruta[5:].strip("/")
                 scope = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
-            nombre = dueno(clave)
+            nombre, cual = dueno(clave), 1
+            if nombre and nombre.endswith("2"):
+                nombre, cual = nombre[:-1], 2
             if (nombre in HUMANOS) != ruta.startswith("/api"):
                 nombre = None
         if not nombre:
             return await JSONResponse({"error": "Clave incorrecta"}, 401)(scope, receive, send)
-        marca = quien.set(nombre)
+        marca, marca2 = quien.set(nombre), persona.set(1 if nombre == "refri" else cual)
         try:
             await web(scope, receive, send)
         finally:
             quien.reset(marca)
+            persona.reset(marca2)
 
-    puerta.web, puerta.motor = web, motor
+    puerta.web, puerta.motor, puerta.motores = web, motores[1], motores
     return puerta
 
 
@@ -407,8 +453,8 @@ def main():
     import uvicorn
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     puerto = int(os.environ.get("PUERTO") or 8787)
-    icals = [u for u in re.split(r"[\s,]+", os.environ.get("CALENDARIOS", "")) if u]
-    app = crear(Path(os.environ.get("DATOS") or "/datos"), leer_claves(os.environ.get("CLAVES", "")), puerto, icals)
+    icals, icals2 = ([u for u in re.split(r"[\s,]+", os.environ.get(v, "")) if u] for v in ("CALENDARIOS", "CALENDARIOS_2"))
+    app = crear(Path(os.environ.get("DATOS") or "/datos"), leer_claves(os.environ.get("CLAVES", "")), puerto, icals, icals2=icals2)
     # access_log apagado: la ruta puede llevar la clave
     uvicorn.run(app, host="0.0.0.0", port=puerto, access_log=False)
 

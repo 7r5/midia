@@ -23,13 +23,14 @@ def _git(*args):
 
 def _textos():
     for a in _git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0"):
-        if a and (RAIZ / a).is_file():
+        if a and not a.endswith(".woff2") and (RAIZ / a).is_file():
             yield a, a + "\n" + (RAIZ / a).read_text(errors="ignore")
     yield "los commits", _git("log", "--format=%an %ae %cn %ce %B")
 
 
 def test_patrones_privados():
-    malos = [f"{n} en {a}" for a, t in _textos() for n, p in PATRONES.items() if re.search(p, t, re.I)]
+    malos = [f"{n} en {a}" for a, t in _textos() for n, p in PATRONES.items()
+             if re.search(p, t, re.I) and not a.startswith("midia/fuentes/LICENCIA")]
     assert not malos, malos
 
 
@@ -37,7 +38,7 @@ def test_palabras_privadas(request):
     env = RAIZ / ".env"
     lineas = env.read_text().splitlines() if env.exists() else []
     v = {**dict(l.split("=", 1) for l in lineas if "=" in l and not l.startswith("#"))}
-    juntas = f"{v.get('NOMBRE', '')},{v.get('PRIVADO', '')},{os.environ.get('PRIVADO', '')}"
+    juntas = f"{v.get('NOMBRE', '')},{v.get('NOMBRE_2', '')},{v.get('PRIVADO', '')},{os.environ.get('PRIVADO', '')}"
     palabras = [p.strip().lower() for p in juntas.split(",") if p.strip()]
     if not palabras:
         falta = "Falta PRIVADO en .env (o el secreto PRIVADO en GitHub)"

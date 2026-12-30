@@ -38,6 +38,7 @@ AJUSTES = {
     "palabras_silencio": "entrevista, interview, llamada, reunion, junta",
     "hora_plantilla": "06:45",
 }
+DE_LA_CASA = {"modo", "bocinas", "url_bocinas", "url_celular"}  # los decide el panel principal para todos
 HORAS = {"silencio_desde", "silencio_hasta", "ejercicio_hasta", "quehacer_hasta", "hora_plantilla"}
 TOPES = {"ausente_min": 120, "aviso_fin_min": 120, "aviso_evento_min": 240, "repite_min": 60,
          "notifica_min": 120, "trabajo_max_min": 1440}
@@ -117,7 +118,9 @@ def _revisar_bocinas(lista):
 
 
 class Nucleo:
-    def __init__(self, ruta, reloj=None):
+    def __init__(self, ruta, reloj=None, casa=None):
+        """Una base por persona. `casa` es el núcleo principal, de donde salen los ajustes compartidos."""
+        self.casa = casa
         self.tz = ZoneInfo(os.environ.get("TZ") or "America/Mexico_City")
         self._reloj = reloj or (lambda: datetime.now(self.tz).replace(tzinfo=None))
         self._lock = threading.RLock()
@@ -178,13 +181,19 @@ class Nucleo:
 
     # --- ajustes --------------------------------------------------------
     def ajustes(self):
-        return {**AJUSTES, **self.kv("ajustes", {})}
+        propios = {**AJUSTES, **self.kv("ajustes", {})}
+        if self.casa:
+            comunes = self.casa.ajustes()
+            propios.update({k: comunes[k] for k in DE_LA_CASA})
+        return propios
 
     def cambiar_ajustes(self, cambios, autor):
         cambios = dict(cambios)
         for k, v in cambios.items():
             if k not in AJUSTES:
                 raise Invalido(f"Ajuste desconocido: {k}. Existen: {sorted(AJUSTES)}")
+            if self.casa and k in DE_LA_CASA:
+                raise Invalido(f"{k} se cambia desde el panel principal")
             if k == "modo" and v not in ("sombra", "real"):
                 raise Invalido("modo debe ser sombra o real")
             if k in HORAS:
@@ -693,6 +702,12 @@ class Nucleo:
         n, hasta = ahora.strftime(FMT), self.kv("pausa_hasta")
         if hasta and n < hasta:
             return f"en pausa hasta las {hasta[11:]}"
+        return self.no_molestar()
+
+    def no_molestar(self):
+        """Dormir y citas: también callan los avisos de voz de la otra persona."""
+        ahora, aj = self.ahora(), self.ajustes()
+        n = ahora.strftime(FMT)
         d, h, t = _hora(aj["silencio_desde"]), _hora(aj["silencio_hasta"]), ahora.time()
         if d != h and ((d <= t < h) if d < h else (t >= d or t < h)):
             return "horas de dormir"

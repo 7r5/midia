@@ -6,7 +6,8 @@ Las reglas están en [docs/reglas.md](docs/reglas.md) y la instalación en [docs
 | Dónde | Qué |
 |---|---|
 | `/` | Panel del celular (clave `panel`) |
-| `/refri` | Tablero de cocina; solo ve quehaceres y comidas, se conecta con un código |
+| `/` con clave `panel2` | Panel de la segunda persona, con su propio horario |
+| `/refri` | Tablero de cocina con quehaceres y comidas de los dos; se conecta con un código |
 | `/mcp` | Para las IA, con `Authorization: Bearer <clave>` o `/mcp/<clave>` si `CLAVE_EN_RUTA=1` |
 | `/salud`, `/salud/todo` | Para Uptime Kuma: si el reloj vive, y si algo falla aunque viva |
 

@@ -10,7 +10,8 @@ ETIQUETAS = {"voy": "Voy", "hecho": "Hecho", "saltado": "Saltar", "mas15": "15 m
 
 
 class Notificador:
-    def __init__(self, url, tema, token, secreto):
+    def __init__(self, url, tema, token, secreto, persona=1):
+        self.persona = persona
         self.url, self.tema, self.token, self.secreto = url.rstrip("/"), tema, token, secreto.encode()
 
     @property
@@ -23,7 +24,7 @@ class Notificador:
     def enlace(self, base, bloque, accion):
         """Cada botón lleva su propio permiso: sirve para ese bloque y esa acción, por 12 horas."""
         cuerpo = f"{bloque}.{accion}.{int(time.time()) + 12 * 3600}"
-        return f"{base}/accion/{cuerpo}.{self._firma(cuerpo)}"
+        return f"{base}/accion/{self.persona}/{cuerpo}.{self._firma(cuerpo)}"
 
     def leer_enlace(self, texto):
         try:

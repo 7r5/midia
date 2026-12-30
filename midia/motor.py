@@ -13,11 +13,12 @@ log = logging.getLogger("midia.motor")
 
 
 class Motor:
-    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None):
+    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None, turno=None):
         self.n, self.voz, self.notif, self.puerto, self.icals = nucleo, voz, notificador, puerto, list(icals)
         self.nombre, self.respaldos, self._seguidas = nombre, respaldos, 0
         self.navegador = SalidaNavegador()
-        self._hablar, self._fallos = threading.Lock(), {}
+        self._hablar, self._fallos = turno or threading.Lock(), {}
+        self.otros = []  # motores de las demás personas de la casa
         self.calendarios = [{"calendario": i + 1, "ultima_lectura": None, "error": None}
                             for i in range(len(self.icals))]
         self.ultimo_tick, self.en_casa, self._visto, self._perdido = None, True, time.monotonic(), []
@@ -61,14 +62,23 @@ class Motor:
 
     def permiso_para_hablar(self):
         """Lo que una IA no puede saltarse con `decir`. Desde el panel sí se puede."""
-        motivo = self.n.callado() or (None if self.en_casa else "no hay nadie en casa") \
+        motivo = self.n.callado() or next((m for m in (o.n.no_molestar() for o in self.otros if o.en_casa) if m), None) \
+            or (None if self.en_casa else "no hay nadie en casa") \
             or ("modo sombra" if self.n.ajustes()["modo"] == "sombra" else None)
         if motivo:
             raise Invalido(f"Ahora no se habla: {motivo}")
 
+    def _puede_voz(self, avisos):
+        return (avisos[0]["via"] == "voz" and self.en_casa and avisos[-1]["lugar"] != "fuera"
+                and not any(o.n.no_molestar() and o.en_casa for o in self.otros))
+
+    def _con_nombre(self, texto):
+        """Con dos personas en casa, cada aviso dice para quién es."""
+        return f"{self.nombre}, {texto[0].lower()}{texto[1:]}" if self.otros and self.nombre else texto
+
     def _sombra(self, avisos):
         a = avisos[-1]
-        voz = avisos[0]["via"] == "voz" and self.en_casa and a["lugar"] != "fuera"
+        voz = self._puede_voz(avisos)
         return "SOMBRA, habría " + (f"hablado {a['lugar'] or 'donde sea'}" if voz else "notificado")
 
     def _entregar(self, avisos):
@@ -78,9 +88,9 @@ class Motor:
             return "omitido (ya está en el celular)"
         texto, ultimo = " ".join(a["texto"] for a in avisos), avisos[-1]
         error = None
-        if avisos[0]["via"] == "voz" and self.en_casa and ultimo["lugar"] != "fuera":
+        if self._puede_voz(avisos):
             try:
-                return "dicho en " + self.hablar(texto, ultimo["lugar"])
+                return "dicho en " + self.hablar(texto if ultimo.get("saludo") else self._con_nombre(texto), ultimo["lugar"])
             except Exception as e:
                 error = e
         try:
@@ -145,8 +155,9 @@ class Motor:
                 notas, self._perdido = self._perdido, []
                 if notas and not self.n.callado() and self.n.ajustes()["modo"] == "real":
                     try:
-                        self._entregar([{"texto": f"Hola {self.nombre}".strip() + ". Mientras no estabas: " + ". ".join(notas[-4:]) + ".",
-                                         "via": "voz", "lugar": "", "bloque": None, "botones": []}])
+                        hola = f"Hola {self.nombre}".strip()
+                        self._entregar([{"texto": f"{hola}. Mientras no estabas: " + ". ".join(notas[-4:]) + ".",
+                                         "via": "voz", "lugar": "", "bloque": None, "botones": [], "saludo": True}])
                     except Exception as e:
                         log.warning("Bienvenida: %s", e)
         elif self.en_casa and time.monotonic() - self._visto > ausente:
@@ -182,7 +193,7 @@ class Motor:
 
     def estado(self):
         ahora = self.n.ahora()
-        return {"ahora": ahora.strftime("%Y-%m-%dT%H:%M:%S"), "ultimo_tick": self.ultimo_tick,
+        return {"persona": self.nombre, "principal": not self.n.casa, "ahora": ahora.strftime("%Y-%m-%dT%H:%M:%S"), "ultimo_tick": self.ultimo_tick,
                 "en_casa": self.en_casa, "callado": self.n.callado(), "problemas": self.problemas(), "notificaciones": self.notif.listo,
                 "ajustes": self.n.ajustes(), "calendarios": self.calendarios,
                 "proximos_avisos": [{"cuando": a["cuando"].strftime("%Y-%m-%dT%H:%M"), "texto": a["texto"]}
