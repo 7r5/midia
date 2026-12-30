@@ -8,7 +8,7 @@ Las reglas están en [docs/reglas.md](docs/reglas.md) y la instalación en [docs
 |---|---|
 | `/` | Panel del celular (clave `panel`) |
 | `/` con clave `panel2` | Panel de la segunda persona, con su propio horario |
-| `/refri` | Tablero de cocina con el día completo de los dos; se conecta con un código |
+| `/refri` | Tablero de cocina con el día completo de los dos; las tareas se tachan y los bloques tipo «evento» salen como una raya, sin nada que completar; se conecta con un código |
 | `/mcp` | Para las IA, con `Authorization: Bearer <clave>` o `/mcp/<clave>` si `CLAVE_EN_RUTA=1` |
 | `/salud`, `/salud/todo` | Para Uptime Kuma: si el reloj vive, y si algo falla aunque viva |
 

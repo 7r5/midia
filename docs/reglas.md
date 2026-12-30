@@ -10,6 +10,7 @@ Los horarios y límites son valores de fábrica; cada quien los cambia en sus aj
 | Ejercicio, quehacer | Se recorren hoy o a mañana; después de 2 veces se saltan |
 | Trabajo, estudio | Se recorren solo hoy, con un máximo diario entre los dos |
 | Creativo, juego, descanso | Ceden su tiempo; si queda menos de la mitad, se saltan |
+| Evento | Un marcador de hora (cierre del día, bajar pantallas): no es tarea, no se completa ni se recorre como tal; en el refri sale como una raya con su hora y su nombre |
 | Citas y stream | No se mueven |
 | Evento nuevo en el calendario | Reserva su hora: lo que puso una IA y estorba se recorre o se salta. Lo del usuario solo se marca como choque |
 | Reinicio | Si un bloque empezó hace menos de 30 minutos, lo dice tarde en vez de perderlo |

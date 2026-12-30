@@ -16,7 +16,7 @@ RESCATE = timedelta(minutes=30)  # ...salvo el de empezar: tras un reinicio se r
 FIJOS = {"cita", "stream"}                       # su hora no se recorre
 RECORRE = {"ejercicio", "quehacer"}              # si no se hizo, se busca otro hueco o mañana
 RECORRE_HOY = {"trabajo", "estudio"}             # se busca hueco hoy; si no hay, se salta
-ELASTICOS = {"creativo", "juego", "descanso", "otro"}  # ceden su tiempo; si queda poco, se saltan
+ELASTICOS = {"creativo", "juego", "descanso", "otro", "evento"}  # ceden su tiempo; si queda poco, se saltan. «evento» es un marcador de hora (cierre del día, bajar pantallas): no es tarea y no se completa
 TIPOS = FIJOS | RECORRE | RECORRE_HOY | ELASTICOS | {"comida"}
 PIDE_RESPUESTA = RECORRE | RECORRE_HOY
 HUMANOS = {"panel", "refri", "celular"}
@@ -247,9 +247,11 @@ class Nucleo:
                 "ahora": self.ahora().strftime(FMT), "bloques": bs, "eventos": evs, "choques": choques}
 
     def ver_casa(self, dia=0):
-        """Lo que muestra la pantalla del refri: el día completo, todos los tipos de bloque."""
+        """Lo que muestra la pantalla del refri: el día completo, todos los tipos de bloque.
+        Cada bloque lleva su tipo: el refri pinta los de tipo «evento» como una raya
+        con su hora y su nombre, sin nada que completar; los demás son tareas."""
         return {"ahora": self.ahora().strftime(FMT), "bloques": [
-            {k: b[k] for k in ("id", "inicio", "fin", "titulo", "detalle", "estado")}
+            {k: b[k] for k in ("id", "inicio", "fin", "titulo", "detalle", "estado", "tipo")}
             for b in self.bloques((self.ahora().date() + timedelta(days=dia)).isoformat())]}
 
     # --- escritura --------------------------------------------------------

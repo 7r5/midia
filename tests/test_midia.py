@@ -329,3 +329,12 @@ def test_botones_del_celular(web, n):
     u = app.motor.notif.enlace("", id, "hecho")
     assert c.post(u.replace(".hecho.", ".saltado.")).status_code == 403 and n.bloque(id)["estado"] == "pendiente"
     assert c.post(u).status_code == 200 and n.bloque(id)["estado"] == "hecho"
+
+
+def test_evento_es_marcador_y_ver_casa_lleva_tipo(n):
+    from midia.nucleo import PIDE_RESPUESTA
+    e = n.agregar_bloque(HOY, b("cierre del día", "22:30", "22:45", "evento"), "panel")
+    t = n.agregar_bloque(HOY, b("lavar trastes", "21:00", "21:15", "quehacer"), "panel")
+    assert e["tipo"] == "evento" and "evento" not in PIDE_RESPUESTA
+    casa = {b["id"]: b for b in n.ver_casa()["bloques"]}
+    assert casa[e["id"]]["tipo"] == "evento" and casa[t["id"]]["tipo"] == "quehacer"
