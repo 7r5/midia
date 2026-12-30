@@ -15,7 +15,7 @@ La instalación en el servidor se hace una sola vez y está en [instalacion.md](
 | Tu tema de notificaciones | `NTFY_TEMA` | `NTFY_TEMA_2` |
 | Bocinas, refri y modo sombra | Sí | No, los maneja la primera |
 
-Cada quien ve solo su horario. En el refri salen las comidas y los quehaceres de los dos.
+Cada quien ve solo su horario. En el refri sale el día completo de los dos.
 Ojo: la IA que tenga tu clave ve tu día completo. Si es la IA de otra persona, decide antes si te parece bien.
 
 ## 1. Tu celular (10 minutos)

@@ -402,7 +402,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
                     or d.get("persona") not in motores:
                 raise ValueError("id, persona o estado")
             persona.set(d["persona"])
-            await run_in_threadpool(n.marcar_bloque, d["id"], d["estado"], "refri", True)
+            await run_in_threadpool(n.marcar_bloque, d["id"], d["estado"], "refri")
         except ValueError as e:
             return JSONResponse({"error": str(e)}, 400)
         return todos()

@@ -303,15 +303,15 @@ def test_claves(web):
     assert c.post("/api/cambiar_ajustes", json={"cambios": {"celular_ip": "8.8.8.8"}}, headers=P).status_code == 400
 
 
-def test_refri_solo_ve_casa(web, n):
+def test_refri_ve_todo(web, n):
     c, app = web
     t = n.agregar_bloque(HOY, b("trastes", "09:00", "10:00", "quehacer"), "ia")["id"]
     s = n.agregar_bloque(HOY, b("entrevista", "11:00", "12:00", "cita"), "panel")["id"]
     cod = c.post("/api/conectar_refri", headers={"Authorization": "Bearer " + "p" * 30}, json={}).json()["codigo"]
     assert c.post("/casa/conectar", json={"codigo": "x"}).status_code == 401
     assert c.post("/casa/conectar", json={"codigo": cod}).status_code == 200
-    assert [x["titulo"] for x in c.get("/casa").json()["personas"][0]["bloques"]] == ["trastes"]
-    assert c.post("/casa", json={"persona": 1, "id": s, "estado": "hecho"}).status_code == 400
+    assert [x["titulo"] for x in c.get("/casa").json()["personas"][0]["bloques"]] == ["trastes", "entrevista"]
+    assert c.post("/casa", json={"persona": 1, "id": s, "estado": "hecho"}).json()["personas"][0]["bloques"][1]["estado"] == "hecho"
     assert c.post("/casa", json={"persona": 1, "id": t, "estado": "hecho"}).json()["personas"][0]["bloques"][0]["estado"] == "hecho"
     assert c.post("/api/estado").status_code == 401
 

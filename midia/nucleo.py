@@ -19,7 +19,6 @@ RECORRE_HOY = {"trabajo", "estudio"}             # se busca hueco hoy; si no hay
 ELASTICOS = {"creativo", "juego", "descanso", "otro"}  # ceden su tiempo; si queda poco, se saltan
 TIPOS = FIJOS | RECORRE | RECORRE_HOY | ELASTICOS | {"comida"}
 PIDE_RESPUESTA = RECORRE | RECORRE_HOY
-CASA = {"quehacer", "comida"}                    # lo único que ve el refri
 HUMANOS = {"panel", "refri", "celular"}
 LUGARES = {"", "arriba", "abajo", "fuera"}
 MAX_RECORRIDOS = 2
@@ -248,10 +247,10 @@ class Nucleo:
                 "ahora": self.ahora().strftime(FMT), "bloques": bs, "eventos": evs, "choques": choques}
 
     def ver_casa(self, dia=0):
-        """Lo que puede ver cualquiera en la cocina: nada de trabajo, citas ni ejercicio."""
+        """Lo que muestra la pantalla del refri: el día completo, todos los tipos de bloque."""
         return {"ahora": self.ahora().strftime(FMT), "bloques": [
             {k: b[k] for k in ("id", "inicio", "fin", "titulo", "detalle", "estado")}
-            for b in self.bloques((self.ahora().date() + timedelta(days=dia)).isoformat()) if b["tipo"] in CASA]}
+            for b in self.bloques((self.ahora().date() + timedelta(days=dia)).isoformat())]}
 
     # --- escritura --------------------------------------------------------
     def _normalizar(self, fecha, b):
@@ -361,13 +360,11 @@ class Nucleo:
             self._q("DELETE FROM bloques WHERE id=?", id)
         return {"borrado": b}
 
-    def marcar_bloque(self, id, estado, autor, solo_casa=False):
+    def marcar_bloque(self, id, estado, autor):
         """voy = ya lo empecé: deja de insistir. hecho, saltado y pendiente cambian el estado."""
         if estado not in ("voy", "pendiente", "hecho", "saltado"):
             raise Invalido("estado debe ser voy, pendiente, hecho o saltado")
         b = self.bloque(id)
-        if solo_casa and b["tipo"] not in CASA:
-            raise Invalido(f"No existe el bloque {id}")
         self._exigir(b, autor)
         with self._cambio(autor, "marcar_bloque", f"{b['titulo']}: {estado}"):
             if estado == "voy":

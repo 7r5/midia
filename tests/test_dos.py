@@ -63,7 +63,7 @@ def test_refri_ve_a_las_dos(casa):
         app.motores[i].n.agregar_bloque(HOY, b(t, "12:00", "12:30", "quehacer"), "ia")
         app.motores[i].n.agregar_bloque(HOY, b("privado", "13:00", "13:30", "trabajo"), "ia")
     p = c.get("/casa").json()["personas"]
-    assert [(x["nombre"], [y["titulo"] for y in x["bloques"]]) for x in p] == [("Ana", ["basura"]), ("Luz", ["barrer"])]
+    assert [(x["nombre"], [y["titulo"] for y in x["bloques"]]) for x in p] == [("Ana", ["basura", "privado"]), ("Luz", ["barrer", "privado"])]
     assert c.post("/casa", json={"persona": 2, "id": p[1]["bloques"][0]["id"], "estado": "hecho"}).status_code == 200
     assert app.motores[2].n.bloques(HOY)[0]["estado"] == "hecho" and app.motores[1].n.bloques(HOY)[0]["estado"] == "pendiente"
     app.motores[1].n.agregar_bloque("2026-12-30", b("riego", "12:00", "12:30", "quehacer"), "ia")
