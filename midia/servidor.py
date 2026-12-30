@@ -26,6 +26,7 @@ from starlette.routing import Mount, Route
 
 from .acceso import Acceso
 from .celular import Notificador
+from .ha import Celular, HomeAssistant
 from .motor import Motor
 from .nucleo import HUMANOS, Invalido, Nucleo, ip_privada
 from .red import buscar_bocinas, datos_bocina
@@ -117,7 +118,7 @@ class Refri:
 
 
 def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=None, notificador=None, arrancar=True,
-          icals2=(), acceso=None):
+          icals2=(), acceso=None, ha=None):
     """Claves: panel, muse, claude... son de la primera persona; panel2, muse2... de la segunda, si existe."""
     datos.mkdir(parents=True, exist_ok=True)
     n = nucleo or Nucleo(str(datos / "midia.db"))
@@ -127,14 +128,30 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     env = os.environ.get
     notificador = notificador or Notificador(env("NTFY_URL", ""), env("NTFY_TEMA", ""), env("NTFY_TOKEN", ""), secreto)
     turno = threading.Lock()  # una sola voz a la vez en toda la casa
-    motores = {1: Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(), datos / "respaldos", turno)}
+    ha = ha or HomeAssistant(env("HA_URL", ""), env("HA_TOKEN", ""))
+    motores = {1: Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(), datos / "respaldos", turno,
+                       Celular(ha, env("HA_CELULAR", ""), notificador, 1))}
     if "panel2" in claves:
         n2 = Nucleo(str(datos / "midia-2.db"), n.ahora, casa=n)
         secreto2 = n2.kv("secreto") or os.urandom(32).hex()
         n2.guardar_kv("secreto", secreto2)
         aviso2 = Notificador(env("NTFY_URL", ""), env("NTFY_TEMA_2", ""), env("NTFY_TOKEN", ""), secreto2, 2)
-        motores[2] = Motor(n2, voz, aviso2, puerto, icals2, env("NOMBRE_2", "").strip(), datos / "respaldos" / "2", turno)
+        motores[2] = Motor(n2, voz, aviso2, puerto, icals2, env("NOMBRE_2", "").strip(), datos / "respaldos" / "2", turno,
+                           Celular(ha, env("HA_CELULAR_2", ""), aviso2, 2))
         motores[1].otros, motores[2].otros = [motores[2]], [motores[1]]
+    def boton(texto):
+        """Un botón tocado en la app de Home Assistant: «persona/permiso firmado»."""
+        p, _, permiso = texto.partition("/")
+        m = motores.get(int(p)) if p.isdecimal() else None
+        que = m and m.notif.leer_enlace(permiso)
+        if not que:
+            return log.warning("Botón con permiso vencido o falso")
+        try:
+            m.responder(*que)
+        except Invalido as e:
+            m.notificar(str(e))
+        m.en_vivo()
+
     refri = Refri(n)
     acceso = acceso or Acceso(env("ACCESO_EQUIPO", ""), env("ACCESO_AUD", ""),
                               {env("CORREO", ""): 1, env("CORREO_2", ""): 2})
@@ -364,14 +381,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             return PlainTextResponse("Este botón ya venció", 403)
         id, que = permiso
         persona.set(p)
-        if id == 0:  # la notificación de prueba no tiene bloque
-            await run_in_threadpool(motor.notificar, "Funciona: tu respuesta llegó a Mi Día.")
-            return PlainTextResponse("Listo")
         try:
-            if que == "mas15":
-                await run_in_threadpool(n.mas_tiempo, 15, "celular", id)
-            else:
-                await run_in_threadpool(n.marcar_bloque, id, que, "celular")
+            await run_in_threadpool(motores[p].responder, id, que)
         except Invalido as e:
             return PlainTextResponse(str(e), 409)
         return PlainTextResponse("Listo")
@@ -451,6 +462,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             if arrancar:
                 for m in motores.values():
                     m.arrancar()
+                if ha.listo:
+                    threading.Thread(target=ha.escuchar, args=(boton, motores[1].alto), daemon=True).start()
             yield
             for m in motores.values():
                 m.alto.set()
@@ -509,6 +522,7 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             persona.reset(marca2)
             desde.reset(marca3)
 
+    puerta.boton = boton
     puerta.web, puerta.motor, puerta.motores = web, motores[1], motores
     return puerta
 

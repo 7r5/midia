@@ -13,7 +13,8 @@ log = logging.getLogger("midia.motor")
 
 
 class Motor:
-    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None, turno=None):
+    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None, turno=None, celular=None):
+        self.celular = celular  # su teléfono en la app de Home Assistant, si la usa
         self.n, self.voz, self.notif, self.puerto, self.icals = nucleo, voz, notificador, puerto, list(icals)
         self.nombre, self.respaldos, self._seguidas = nombre, respaldos, 0
         self.navegador = SalidaNavegador()
@@ -58,7 +59,29 @@ class Motor:
             raise RuntimeError("; ".join(errores))
 
     def notificar(self, texto, bloque=None, botones=()):
+        if self.celular and self.celular.listo:
+            try:
+                return self.celular.avisar(texto, bloque, botones)
+            except Exception as e:
+                if not self.notif.listo:
+                    raise RuntimeError(f"Home Assistant no pudo notificar: {e}") from None
+                log.warning("Home Assistant no pudo notificar, va por ntfy: %s", e)
         self.notif.enviar(texto, self.base_celular(), bloque, botones)
+
+    def responder(self, id, que):
+        """Lo que se toca en una notificación."""
+        if id == 0:  # la de prueba no tiene bloque
+            self.notificar("Funciona: tu respuesta llegó a Mi Día.")
+        elif que == "mas15":
+            self.n.mas_tiempo(15, "celular", id)
+        else:
+            self.n.marcar_bloque(id, que, "celular")
+
+    def en_vivo(self):
+        if not (self.celular and self.celular.listo):
+            return
+        b, sigue = self.n.en_curso() if self.n.ajustes()["en_vivo"] and not self.n.no_molestar() else (None, None)
+        self.celular.en_vivo(b, self.n.ahora(), self.n.tz, sigue)
 
     def permiso_para_hablar(self):
         """Lo que una IA no puede saltarse con `decir`. Desde el panel sí se puede."""
@@ -187,6 +210,9 @@ class Motor:
                 p.append(f"calendario {c['calendario']} sin leerse")
         if self._seguidas >= 2:
             p.append(f"{self._seguidas} avisos seguidos sin entregar")
+        ha = self.celular and self.celular.listo and self.celular.ha
+        if ha and not ha.conectado and time.monotonic() - ha.desde > 600:
+            p.append("sin conexión con Home Assistant")
         if self.voz_mal:
             p.append("la voz no carga")
         return p
@@ -194,7 +220,8 @@ class Motor:
     def estado(self):
         ahora = self.n.ahora()
         return {"persona": self.nombre, "principal": not self.n.casa, "ahora": ahora.strftime("%Y-%m-%dT%H:%M:%S"), "ultimo_tick": self.ultimo_tick,
-                "en_casa": self.en_casa, "callado": self.n.callado(), "problemas": self.problemas(), "notificaciones": self.notif.listo,
+                "en_casa": self.en_casa, "callado": self.n.callado(), "problemas": self.problemas(), "notificaciones": self.notif.listo or bool(self.celular and self.celular.listo),
+                "app_ha": bool(self.celular and self.celular.listo),
                 "ajustes": self.n.ajustes(), "calendarios": self.calendarios,
                 "proximos_avisos": [{"cuando": a["cuando"].strftime("%Y-%m-%dT%H:%M"), "texto": a["texto"]}
                                     for a in self.n.avisos(ahora, ahora + timedelta(hours=24)) if a["via"] == "voz"][:5],
@@ -218,6 +245,6 @@ class Motor:
             self.voz_mal = True
             self.voz.preparar()
             self.voz_mal = False
-        tareas = [(self.tick, 5), (ver_celular, 45), (mantener, 3600)] + ([(self.leer_calendarios, 600)] if self.icals else [])
+        tareas = [(self.tick, 5), (ver_celular, 45), (mantener, 3600), (self.en_vivo, 5)] + ([(self.leer_calendarios, 600)] if self.icals else [])
         for t in tareas:
             threading.Thread(target=bucle, args=t, daemon=True).start()

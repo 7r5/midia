@@ -38,6 +38,18 @@ Los avisos dicen el nombre, y si una duerme o está en una cita, los de la otra 
 Cada correo abre su propio panel. midia comprueba la firma de Cloudflare: escribir la cabecera a mano no sirve.
 Las claves no se borran: son la entrada en la red local, también cuando no hay internet, y las usan las IA.
 
+## Notificación en vivo con barra (app de Home Assistant)
+Reemplaza a ntfy en ese celular y agrega lo que toca ahora, con barra, cuenta regresiva y botones. Necesita Android 16 para la barra en vivo.
+1. En el celular, la app de Home Assistant con su sesión iniciada y notificaciones permitidas.
+2. En Home Assistant, con un usuario administrador: su perfil > Seguridad > **Tokens de larga duración** > crear uno para Mi Día.
+3. En `.env`: `HA_URL`, `HA_TOKEN`, `HA_CELULAR` y, si aplica, `HA_CELULAR_2`. El nombre del celular sale en Home Assistant,
+   en Herramientas para desarrolladores > Acciones, buscando `notify.mobile_app_`; se escribe sin `notify.`.
+4. `docker compose up -d`, y en el panel: Ajustes > **Lo que toca ahora, en vivo**.
+
+El token controla toda la casa: solo vive en `.env`. Los avisos pasan por los servidores de notificaciones de Google.
+Para que los botones contesten fuera de casa, la app tiene que alcanzar a Home Assistant (acceso externo o VPN).
+En algunos teléfonos hace falta activar «Notificaciones en vivo para todas las aplicaciones» en las opciones de desarrollador.
+
 ## Respaldo
 Cada día queda una copia en `datos/respaldos/` (14 días). Está en el mismo disco: conviene copiarla fuera del NAS.
 Restaurar: `docker compose stop mi-dia`, borrar `datos/midia.db-wal` y `-shm`, copiar el respaldo como `datos/midia.db`

@@ -28,6 +28,7 @@ AJUSTES = {
     "modo": "sombra",             # sombra = solo anota lo que habría dicho; real = habla y notifica
     "bocinas": [],                # ver _revisar_bocinas
     "oir_en_panel": False,        # para probar sin bocina
+    "en_vivo": False,             # notificación fija con lo que toca ahora; no suena, así que también sirve en sombra
     "url_bocinas": "",            # vacío = detectar la IP del NAS
     "url_celular": "",            # vacío = la misma; pon la de Tailscale para contestar fuera de casa
     "celular_ip": "",             # vacío = suponer que siempre está en casa
@@ -202,8 +203,8 @@ class Nucleo:
                 raise Invalido(f"{k} debe ser un entero de 0 a {TOPES[k]}")
             elif k == "bocinas":
                 cambios[k] = _revisar_bocinas(v)
-            elif k == "oir_en_panel" and type(v) is not bool:
-                raise Invalido("oir_en_panel debe ser true o false")
+            elif k in ("oir_en_panel", "en_vivo") and type(v) is not bool:
+                raise Invalido(f"{k} debe ser true o false")
             elif k == "celular_ip" and v and not ip_privada(v):
                 raise Invalido("celular_ip debe ser una dirección de tu red")
             elif k.startswith("url_") and v and not str(v).startswith(("http://", "https://")):
@@ -547,6 +548,12 @@ class Nucleo:
         for t in notas:
             self.anotar("sistema", "recorrido", t)
         return notas
+
+    def en_curso(self):
+        """El bloque de este momento y el título del que sigue."""
+        n, bs = self.ahora().strftime(FMT), [b for b in self.bloques(self.hoy()) if b["estado"] == "pendiente"]
+        return (next((b for b in bs if b["inicio"] <= n < b["fin"]), None),
+                next((f"{b['titulo']} a las {b['inicio'][11:]}" for b in bs if b["inicio"] > n), None))
 
     def cerrar_vencidos(self):
         """Lo que terminó sin marcarse. No contestar no cuenta como incumplir."""

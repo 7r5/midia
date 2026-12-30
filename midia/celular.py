@@ -23,8 +23,11 @@ class Notificador:
 
     def enlace(self, base, bloque, accion):
         """Cada botón lleva su propio permiso: sirve para ese bloque y esa acción, por 12 horas."""
+        return f"{base}/accion/{self.persona}/{self.permiso(bloque, accion)}"
+
+    def permiso(self, bloque, accion):
         cuerpo = f"{bloque}.{accion}.{int(time.time()) + 12 * 3600}"
-        return f"{base}/accion/{self.persona}/{cuerpo}.{self._firma(cuerpo)}"
+        return f"{cuerpo}.{self._firma(cuerpo)}"
 
     def leer_enlace(self, texto):
         try:

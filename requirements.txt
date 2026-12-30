@@ -7,3 +7,4 @@ icalendar==7.3.3
 recurring-ical-events==3.10.3
 tzdata==2026.6
 PyJWT[crypto]==2.15.0
+websockets==17.4
