@@ -107,6 +107,9 @@ Dime el resultado sin escribir claves.
 ```
 
 ## Uso diario
+El día se ve como **línea de tiempo** o como **lista**; se cambia con el botón junto a «Hoy» y tu celular lo recuerda.
+Toca un bloque para ver su detalle y sus botones.
+
 | Botón | Qué hace |
 |---|---|
 | Voy | Ya empezaste: deja de insistir |

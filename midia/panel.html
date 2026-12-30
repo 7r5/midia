@@ -20,6 +20,13 @@ ul{list-style:none;padding:0;margin:0}#app details li,#app details ul+button{mar
 #dia .punto{width:12px;height:12px;border-radius:50%;background:var(--libre)}#dia time{color:var(--s);font-variant-numeric:lining-nums tabular-nums}#dia .dentro{padding:0 0 14px 74px}#dia .dentro p{margin:0 0 10px}
 #dia .trabajo .punto{background:var(--trabajo)}#dia .estudio .punto{background:var(--estudio)}#dia .ejercicio .punto{background:var(--ejercicio)}#dia .quehacer .punto,#dia .comida .punto{background:var(--casa)}#dia .cita .punto,#dia .ev .punto{background:var(--cita)}
 .ya b{color:var(--s);font-weight:400;text-decoration:line-through}#dia .ya .punto{background:none;border:2px solid var(--l)}
+.cab{display:flex;justify-content:space-between;align-items:center;margin:32px 0 10px}.cab h2{margin:0}.vista{display:flex;background:var(--l);border-radius:12px;padding:3px}.vista button{border:0;background:none;min-height:40px;padding:4px 14px;border-radius:9px}.vista button[aria-pressed=true]{background:var(--c);font-weight:700}
+#dia.linea{background:none;padding:0}#dia.linea li{--k:var(--libre);position:relative;border:0;display:grid;grid-template-columns:54px 1fr;margin:0 0 4px}
+#dia.linea li.trabajo{--k:var(--trabajo)}#dia.linea li.estudio{--k:var(--estudio)}#dia.linea li.ejercicio{--k:var(--ejercicio)}#dia.linea li.quehacer,#dia.linea li.comida{--k:var(--casa)}#dia.linea li.cita,#dia.linea li.ev{--k:var(--cita)}
+#dia.linea li>time{padding-top:10px;margin:0}#dia.linea details{background:color-mix(in srgb,var(--k) 13%,var(--c));border-left:6px solid var(--k);border-radius:6px 14px 14px 6px;min-height:100%}
+#dia.linea summary{grid-template-columns:1fr auto;padding:10px 14px;min-height:0;align-items:start}#dia.linea summary .punto,#dia.linea summary time{display:none}#dia.linea .dentro{padding:0 14px 14px}
+#dia.linea li.ya details{background:none;border-left-color:var(--l);box-shadow:inset 0 0 0 1px var(--l)}#dia.linea li.libre{color:var(--s);font-size:16px;align-items:center}#dia.linea li.libre span{border-left:2px dashed var(--l);margin-left:2px;padding-left:18px;height:100%;display:flex;align-items:center}
+.marca{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--r);z-index:1;pointer-events:none}.marca span{position:absolute;left:0;top:-13px;background:var(--r);color:var(--f);font-size:14px;font-weight:700;line-height:24px;padding:0 6px;border-radius:6px}
 details.mas{border-top:1px solid var(--l);margin-top:20px}details.mas+details.mas{margin-top:0}details.mas>summary{cursor:pointer;padding:14px 0;font-weight:700}
 #app[data-dos] .solo1{display:none}#sombra{background:var(--c);border-radius:14px;padding:14px}#sombra button{margin-top:10px;display:block}[hidden]{display:none!important}
 </style>
@@ -28,7 +35,7 @@ details.mas{border-top:1px solid var(--l);margin-top:20px}details.mas+details.ma
 <div id="app" hidden>
 <p id="sombra" hidden><b>Modo sombra:</b> anota lo que diría, pero no habla ni notifica. <button id="real" class="solo1">Empezar a hablar</button></p><div id="ahora"></div>
 <div class="fila"><button id="pausa">Pausar 1 hora</button><button id="nopuedo">Hoy no puedo</button><button id="deshacer">Deshacer</button></div>
-<h2>Hoy</h2><ul id="dia"></ul><p id="choques" class="e"></p>
+<div class="cab"><h2>Hoy</h2><div class="vista" role="group" aria-label="Cómo ver el día"><button id="v-linea">Línea</button><button id="v-lista">Lista</button></div></div><ul id="dia"></ul><p id="choques" class="e"></p>
 <details class="mas"><summary>Agregar algo</summary><form id="agregar" class="fila">
 <input id="a-t" placeholder="Título" aria-label="Título" required><input id="a-i" type="time" aria-label="Inicio" required><input id="a-f" type="time" aria-label="Fin" required>
 <select id="a-tipo" aria-label="Tipo"></select><select id="a-lugar" aria-label="Lugar"><option value="">Donde sea</option><option>arriba</option><option>abajo</option><option>fuera</option></select>
@@ -54,6 +61,8 @@ function haz(f){return async ev=>{ev?.preventDefault?.();const b=ev?.submitter||
 function ver(){$("entrar").hidden=!!clave;$("app").hidden=!clave}
 const ajusta=c=>api("cambiar_ajustes",{cambios:c}),marca=(b,x)=>()=>api("marcar_bloque",{id:b.id,estado:x});
 const cambios=r=>r.cambios.length?r.cambios.join(". ")+".":"Listo.";
+let vista="linea";try{vista=localStorage.getItem("midia-vista")||vista}catch{}
+const ponVista=v=>haz(async()=>{vista=v;try{localStorage.setItem("midia-vista",v)}catch{}});
 const abiertos=new Set(),min=t=>{const[f,h]=t.split("T"),[a,b]=h.split(":");return Math.round(new Date(f+"T12:00")/864e5)*1440+ +a*60+ +b};
 const dura=m=>m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" "+m%60+" min":"");
 async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado")]);aj=e.ajustes;$("sombra").hidden=aj.modo!="sombra";$("asombra").hidden=aj.modo=="sombra";
@@ -65,12 +74,21 @@ async function pinta(){const[d,e]=await Promise.all([api("ver_dia"),api("estado"
   f.append(bot("Hecho",marca(act,"hecho")),bot("15 min más",async()=>cambios(await api("mas_tiempo",{minutos:15,id:act.id}))),bot("Saltar",marca(act,"saltado")));A.append(f)}
  else A.append(el("b","Tiempo libre"));
  if(sig)A.append(el("p","Sigue "+sig.titulo+" a las "+sig.inicio.slice(11),"s"));
- $("dia").replaceChildren(...[...d.bloques,...d.eventos.map(x=>({...x,ev:1,id:"e"+x.inicio+x.titulo}))].sort((a,b)=>a.inicio<b.inicio?-1:1).map(b=>{
+ const fila=b=>{
   const abierto=b.ev||b.estado=="pendiente"||b.estado=="pasado",li=el("li",null,(b.ev?"ev":b.tipo)+(abierto?"":" ya")),x=el("details"),r=el("summary"),c=el("div",null,"dentro");
-  r.append(el("span",null,"punto"),el("time",b.todo_el_dia?"Hoy":b.inicio.slice(11)),el("b",b.titulo),el("span",b===act?"ahora":b.ev?"calendario":b.estado=="pasado"?"sin marcar":b.estado=="saltado"?"saltado":b.recorridos?"recorrido":"","s"));
+  const nota=b===act?"ahora":b.ev?"calendario":b.estado=="pasado"?"sin marcar":b.estado=="saltado"?"saltado":b.recorridos?"recorrido":"";
+  r.append(el("span",null,"punto"),el("time",b.todo_el_dia?"Hoy":b.inicio.slice(11)),el("b",b.titulo),el("span",nota||(linea&&!b.todo_el_dia?dura(min(b.fin)-min(b.inicio)):""),"s"));
   c.append(el("p",(b.todo_el_dia?"Todo el día":b.inicio.slice(11)+" a "+b.fin.slice(11))+(b.ev?"":", "+b.tipo)+(b.detalle?". "+b.detalle:""),"s"));
   if(!b.ev){const f=el("div",null,"fila");if(abierto)f.append(bot("Hecho",marca(b,"hecho")),bot("Saltar",marca(b,"saltado")));else f.append(bot("Regresar",marca(b,"pendiente")));c.append(f)}
-  x.open=abiertos.has(b.id);x.ontoggle=()=>x.open?abiertos.add(b.id):abiertos.delete(b.id);x.append(r,c);li.append(x);return li}));
+  x.open=abiertos.has(b.id);x.ontoggle=()=>x.open?abiertos.add(b.id):abiertos.delete(b.id);x.append(r,c);
+  if(linea)li.append(el("time",b.todo_el_dia?"Hoy":b.inicio.slice(11)));li.append(x);return li};
+ const linea=vista=="linea",ahora=min(d.ahora),L=$("dia"),cosas=[...d.bloques,...d.eventos.map(x=>({...x,ev:1,id:"e"+x.inicio+x.titulo}))].sort((a,b)=>(!!b.todo_el_dia-!!a.todo_el_dia)||(a.inicio<b.inicio?-1:1));
+ L.className=linea?"linea":"";$("v-linea").setAttribute("aria-pressed",linea);$("v-lista").setAttribute("aria-pressed",!linea);L.replaceChildren();
+ let fin=null,puesta=false;
+ const alto=(li,a,z,px)=>{li.style.minHeight=px+"px";if(!puesta&&a<=ahora&&ahora<z){puesta=true;const m=el("div",null,"marca");m.append(el("span",d.ahora.slice(11)));m.style.top=100*(ahora-a)/(z-a)+"%";li.append(m)}};
+ for(const b of cosas){const li=fila(b);if(linea&&!b.todo_el_dia){const a=min(b.inicio),z=min(b.fin),hueco=fin==null?0:a-fin;
+   if(hueco>=5){const h=el("li",null,"libre");h.append(el("time",""),el("span",hueco>=15?dura(hueco)+(hueco==1?" libre":" libres"):""));alto(h,fin,a,Math.min(90,18+hueco*.45));L.append(h)}
+   alto(li,a,z,Math.max(46,Math.min(190,30+(z-a)*.95)));fin=Math.max(fin??0,z)}L.append(li)}
  if(!$("dia").children.length)$("dia").append(el("li","No hay nada planeado para hoy."));
  $("choques").textContent=d.choques.join(". ");
  pausado=(e.callado||"").startsWith("en pausa");$("pausa").textContent=pausado?"Quitar pausa":"Pausar 1 hora";
@@ -87,7 +105,7 @@ const suena=u=>new Promise(r=>{const a=new Audio(u);a.onended=a.onerror=r;a.play
 async function escucha(){try{const r=await pide("api-altavoz?desde="+ultimo);ultimo=r.ultimo<ultimo?0:r.ultimo;for(const a of r.audios)cola=cola.then(()=>suena("audio/"+a.audio))}catch(e){msg(e.message,1)}if(oyendo)setTimeout(escucha,2000)}
 $("oir").onclick=haz(async()=>{oyendo=!oyendo;$("oir").textContent=oyendo?"Dejar de oír aquí":"Oír los avisos aquí";await ajusta({oir_en_panel:oyendo});if(oyendo){ultimo=(await pide("api-altavoz?desde=999999999")).ultimo;escucha()}});
 $("decir").onclick=haz(async()=>"Sonó en: "+(await api("decir",{texto:$("texto").value})).en);
-$("pausa").onclick=haz(()=>pausado?api("reanudar"):api("pausar",{minutos:60}));
+$("v-linea").onclick=ponVista("linea");$("v-lista").onclick=ponVista("lista");$("pausa").onclick=haz(()=>pausado?api("reanudar"):api("pausar",{minutos:60}));
 let seguro=0;$("nopuedo").onclick=haz(async()=>{if(Date.now()-seguro>6000){seguro=Date.now();return "Toca otra vez para dejar solo citas y lo indispensable. Se puede deshacer."}seguro=0;return cambios(await api("hoy_no_puedo"))});
 $("deshacer").onclick=haz(async()=>{const r=await api("deshacer");return "Se deshizo: "+r.deshecho+" (de "+r.de+")"});
 $("agregar").onsubmit=haz(async()=>{const d=await api("ver_dia"),f=new Date(d.fecha+"T12:00");f.setDate(f.getDate()+ +$("a-dia").value);const p=x=>String(x).padStart(2,"0");
