@@ -1,5 +1,6 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi Día</title>
+<link id="ico" rel="icon" type="image/svg+xml" href="iconos/1.svg"><link id="ico2" rel="apple-touch-icon" href="iconos/1-192.png"><link id="man" rel="manifest" href="manifiesto/1">
 <style>
 @font-face{font-family:Titulo;src:url(fuentes/yeseva-one-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Texto;src:url(fuentes/alegreya-sans-latin-400-normal.woff2) format("woff2")}
@@ -75,6 +76,7 @@ async function pinta(){const pedido=sel,[d,e,o]=await Promise.all([api("ver_dia"
  $("que-dia").textContent=dif==0?"Hoy":dif==1?"Mañana":dif==-1?"Ayer":dif>0?"En "+dif+" días":"Hace "+-dif+" días";
  $("fecha-larga").textContent=new Date(D.fecha+"T12:00").toLocaleDateString("es",{weekday:"long",day:"numeric",month:"long"});if(document.activeElement!=$("ir"))$("ir").value=D.fecha;$("a-hoy").hidden=dif==0;if(!$("a-dia").value)$("a-dia").value=D.fecha;aj=e.ajustes;$("sombra").hidden=aj.modo!="sombra";$("asombra").hidden=aj.modo=="sombra";
  $("titulo").textContent=e.persona?"El día de "+e.persona:"Mi Día";document.title=$("titulo").textContent;document.documentElement.className=e.principal?"":"dos";$("app").toggleAttribute("data-dos",!e.principal);
+ const ic=e.principal?"1":"2";if(!$("man").href.endsWith("/"+ic)){$("man").href="manifiesto/"+ic;$("ico").href="iconos/"+ic+".svg";$("ico2").href="iconos/"+ic+"-192.png"}
  const act=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio<=d.ahora&&d.ahora<b.fin),sig=d.bloques.find(b=>b.estado=="pendiente"&&b.inicio>d.ahora),A=$("ahora");A.replaceChildren();
  if(act){const t=min(act.fin)-min(act.inicio),q=min(act.fin)-min(d.ahora),br=el("div",null,"barra"),i=el("i");i.style.width=100*(t-q)/t+"%";br.append(i);
   A.append(el("span","Ahora. Te quedan "+dura(q),"s"),el("b",act.titulo));if(act.detalle)A.append(el("p",act.detalle));A.append(br);

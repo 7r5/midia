@@ -71,6 +71,14 @@ def test_refri_ve_a_las_dos(casa):
     assert c.post("/casa", json={"persona": 3, "id": 1, "estado": "hecho"}).status_code == 400
 
 
+def test_iconos(casa):
+    c, app, r = casa
+    for cual in ("1", "2", "casa"):
+        for i in c.get("/manifiesto/" + cual).json()["icons"]:
+            assert c.get(i["src"]).headers["content-type"] == "image/png"
+    assert c.get("/iconos/..%2fservidor.py").status_code == 404 and c.get("/manifiesto/3").status_code == 404
+
+
 def test_boton_del_celular_de_una_no_sirve_en_la_otra(casa):
     c, app, r = casa
     for m in app.motores.values(): m.n.agregar_bloque(HOY, b("x", "12:00", "12:30", "quehacer"), "ia")

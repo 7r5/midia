@@ -381,6 +381,25 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
             return JSONResponse({"error": "No existe"}, 404)
         return FileResponse(ruta, media_type="font/woff2", headers={"Cache-Control": "max-age=31536000"})
 
+    async def icono(request):
+        ruta = Path(__file__).with_name("iconos") / request.path_params["nombre"]
+        if ruta.suffix not in (".png", ".svg") or not ruta.exists():
+            return JSONResponse({"error": "No existe"}, 404)
+        return FileResponse(ruta, headers={"Cache-Control": "max-age=86400"})
+
+    async def manifiesto(request):
+        """Para «Agregar a pantalla de inicio». Es público, así que no lleva nombres."""
+        cual = request.path_params["cual"]
+        if cual not in ("1", "2", "casa"):
+            return JSONResponse({"error": "No existe"}, 404)
+        return JSONResponse({
+            "name": "Casa" if cual == "casa" else "Mi Día", "short_name": "Casa" if cual == "casa" else "Mi Día",
+            "start_url": "/refri" if cual == "casa" else "/", "id": f"/{cual}", "display": "standalone", "lang": "es",
+            "background_color": "#121726", "theme_color": {"1": "#2b4fb8", "2": "#a02c62", "casa": "#7d1a2b"}[cual],
+            "icons": [{"src": f"/iconos/{cual}-{t}.png", "sizes": f"{t}x{t}", "type": "image/png",
+                       "purpose": u} for t in (192, 512) for u in ("any", "maskable")]},
+            media_type="application/manifest+json")
+
     async def salud(request):
         vivo = all(m.ultimo_tick and m.n.ahora() - datetime.strptime(m.ultimo_tick, "%Y-%m-%dT%H:%M:%S")
                    < timedelta(minutes=5) for m in motores.values())
@@ -405,7 +424,8 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
                 m.alto.set()
 
     web = Starlette(lifespan=vida, routes=[
-        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/fuentes/{nombre}", fuente), Route("/salud", salud), Route("/salud/todo", salud_todo),
+        Route("/", pagina("panel.html")), Route("/refri", pagina("refri.html")), Route("/fuentes/{nombre}", fuente), Route("/iconos/{nombre}", icono),
+        Route("/manifiesto/{cual}", manifiesto), Route("/salud", salud), Route("/salud/todo", salud_todo),
         Route("/audio/{nombre}", audio), Route("/accion/{persona:int}/{permiso}", accion, methods=["POST"]),
         Route("/casa/conectar", casa_conectar, methods=["POST"]), Route("/casa", casa, methods=["GET", "POST"]),
         Route("/api-altavoz", altavoz), Route("/api/{nombre}", api, methods=["POST"]), Mount("/", mcp_app)])
