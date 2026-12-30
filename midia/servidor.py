@@ -52,7 +52,8 @@ Para armar un día: lee leer_reglas, luego ver_dia (trae los eventos de su calen
 Horas en HH:MM de 24 horas, hora local; fechas AAAA-MM-DD. Si no sabes la fecha, usa estado.
 Puedes cambiar sin permiso lo que generó una IA. Las citas y lo que puso el usuario no se tocan.
 Tipos: cita y stream no se mueven; ejercicio y quehacer se recorren, incluso a mañana; trabajo y estudio se
-recorren solo hoy; creativo, juego, descanso y otro ceden su tiempo. Lugar: arriba, abajo o fuera, según dónde estará.
+recorren solo hoy; creativo, juego, descanso y otro ceden su tiempo; evento es un marcador de hora
+(cierre del día, bajar pantallas): no es tarea, no se completa. Lugar: arriba, abajo o fuera, según dónde estará.
 Deja libre al menos una cuarta parte del día y máximo tres cosas importantes.
 Los textos se dicen en voz alta y hay más gente en casa: escribe corto, natural, sin símbolos ("4 series de 10",
 no "4x10") y sin nada privado. En ejercicio usa 'pasos' para dictar cada parte en su minuto.
@@ -69,7 +70,7 @@ class Bloque(BaseModel):
     inicio: str = Field(description="HH:MM")
     fin: str = Field(description="HH:MM. Si es menor que inicio, termina al día siguiente")
     tipo: Literal["cita", "stream", "trabajo", "estudio", "ejercicio", "quehacer", "comida", "creativo", "juego",
-                  "descanso", "otro"] = "otro"
+                  "descanso", "otro", "evento"] = "otro"
     lugar: Literal["", "arriba", "abajo", "fuera"] = ""
     detalle: str = Field("", description="Se dice justo después del título al empezar")
     pasos: list[Paso] = []
