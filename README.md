@@ -1,6 +1,7 @@
 # Mi Día
 
 Horario diario con avisos por voz en casa. Corre en el NAS y sigue avisando aunque fallen las IA o internet.
+**Si solo lo vas a usar, empieza por [docs/empezar.md](docs/empezar.md)**: tiene los pasos y los mensajes para tu IA.
 Las reglas están en [docs/reglas.md](docs/reglas.md) y la instalación en [docs/instalacion.md](docs/instalacion.md).
 
 | Dónde | Qué |
