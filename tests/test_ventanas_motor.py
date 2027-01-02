@@ -101,6 +101,20 @@ def test_en_seco_no_llama_a_pihole(r, n):
     assert cli.llamadas == []                              # en seco, ni una llamada
 
 
+def test_descanso_saltado_no_abre_ventana_fantasma(r, n):
+    n.planear_dia(HOY, [b("vacantes", "08:00", "09:00", "trabajo"),
+                        b("descanso", "09:00", "09:20", "descanso")], "ia")
+    cli = ClienteFalso()
+    m = motor(n, cli)
+    r.a("08:00"); m.ventanas_tick()
+    assert n.kv(f"ventanas:{HOY}")  # el cálculo sí traía la ventana del descanso
+    descanso = next(x for x in n.bloques(HOY) if x["tipo"] == "descanso")
+    n.marcar_bloque(descanso["id"], "saltado", "panel")
+    r.a("09:00"); m.ventanas_tick()  # termina vacantes y el descanso ya no existe
+    assert cli.llamadas == [("ricardo", True)]  # nunca se abrió
+    assert n.kv(f"ventanas:{HOY}") == []        # y el cálculo quedó fresco
+
+
 def test_sin_ventanas_no_hace_nada(r, n):
     dia(n)
     m = Motor(n, object(), object(), 8787, nombre="Ana")   # ventanas=None

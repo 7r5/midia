@@ -191,6 +191,11 @@ class Motor:
                 r = self.ventanas.al_iniciar_bloque(bloque)
                 self._v_abierta = not r["bloqueo_activo"]
                 return
+            if not bloque and self._v_bloque is not None:
+                # Terminó un bloque sin que empiece otro: los huecos se
+                # recalculan, por si lo que seguía se saltó o se movió.
+                self._v_bloque = None
+                n.guardar_kv(f"ventanas:{hoy}", pihole.ventanas_del_dia(n, hoy))
             deseada = bloque["tipo"] in pihole.ABIERTOS if bloque else \
                 pihole.ventana_en(n, hoy, ahora) is not None
             if deseada != self._v_abierta:
