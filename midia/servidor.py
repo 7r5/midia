@@ -29,6 +29,7 @@ from .celular import Notificador
 from .ha import Celular, HomeAssistant
 from .motor import Motor
 from .nucleo import HUMANOS, Invalido, Nucleo, ip_privada
+from .pihole import ClientePihole, ControlVentanas
 from .red import buscar_bocinas, datos_bocina
 from .voz import Voz, esta_libre, estado_bocina, ip_local, reproducir_cast
 
@@ -132,8 +133,12 @@ def crear(datos: Path, claves: dict, puerto=8787, icals=(), voz=None, nucleo=Non
     notificador = notificador or Notificador(env("NTFY_URL", ""), env("NTFY_TEMA", ""), env("NTFY_TOKEN", ""), secreto)
     turno = threading.Lock()  # una sola voz a la vez en toda la casa
     ha = ha or HomeAssistant(env("HA_URL", ""), env("HA_TOKEN", ""))
+    # Ventanas de Pi-hole: solo de la primera persona (el grupo «ricardo» es suyo).
+    # El interruptor real solo actúa con PIHOLE_ACTIVO=1 en el entorno; sin eso,
+    # el control anota en seco lo que habría hecho y no llama a Pi-hole.
+    ventanas = ControlVentanas(n, ClientePihole(), env("PIHOLE_ACTIVO") == "1")
     motores = {1: Motor(n, voz, notificador, puerto, icals, env("NOMBRE", "").strip(), datos / "respaldos", turno,
-                       Celular(ha, env("HA_CELULAR", ""), notificador, 1))}
+                       Celular(ha, env("HA_CELULAR", ""), notificador, 1), ventanas=ventanas)}
     if "panel2" in claves:
         n2 = Nucleo(str(datos / "midia-2.db"), n.ahora, casa=n)
         secreto2 = n2.kv("secreto") or os.urandom(32).hex()

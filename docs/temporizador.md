@@ -18,6 +18,7 @@ toca el servicio vivo. Todo es código nuevo y aditivo; `nucleo.py`,
 | Análisis semanal planeado vs real | `analisis_semanal` | Consulta lista; la corrida del domingo la consumirá |
 | Ventanas de Pi-hole (cálculo nocturno + interruptor en vivo) | `midia/pihole.py` | Hecho, probado **en seco** |
 | Interruptor real contra Pi-hole | `ClientePihole` + flag `activo_real` | Código listo, **flag apagado por defecto** |
+| Cableado al motor (interruptor cada 60 s, cálculo de hoy al arrancar y de mañana desde las 20:00) | `Motor.ventanas_tick` + `servidor.crear` (env `PIHOLE_ACTIVO=1`) | Hecho el 2027-01-02, probado (`tests/test_ventanas_motor.py`) |
 
 ## Reglas que ya cumple
 
@@ -42,11 +43,13 @@ toca el servicio vivo. Todo es código nuevo y aditivo; `nucleo.py`,
 
 1. Conectar el modelo concreto en `SecretariaLLM` (proveedor y clave por la
    vía segura de siempre) y decidir quién llama a `proponer` y cuándo.
-2. Cablear el temporizador: quién corre `calculo_nocturno` en la noche,
-   `al_iniciar_bloque` al inicio de cada bloque y `proponer_si_aprieta`
-   cuando el día se mueve (hoy el motor no llama a nada de esto).
-3. Encender `activo_real` de Pi-hole y probar el interruptor contra la API
-   real (puerto 20720 del NAS) con él presente.
+2. ~~Cablear el temporizador~~ Hecho para las ventanas el 2027-01-02: el
+   motor corre `ventanas_tick` cada 60 s (interruptor al bloque en curso,
+   huecos según el cálculo, cálculo de hoy al arrancar y de mañana desde
+   las 20:00). Falta solo quién llama a `proponer_si_aprieta` cuando el
+   día se mueve (eso va con la secretaria, paso 1).
+3. Encender `activo_real` de Pi-hole (`PIHOLE_ACTIVO=1` en `.env`) y probar
+   el interruptor contra la API real (puerto 20720 del NAS) con él presente.
 4. Que la corrida semanal del domingo consuma `analisis_semanal` y le
    proponga calibraciones en el cierre del día.
 5. Apagar las corridas de agente transitorias (9:30 pm, 2:30 pm, domingo

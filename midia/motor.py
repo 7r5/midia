@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import calendario
+from . import calendario, pihole
 from .celular import en_red
 from .nucleo import Invalido
 from .voz import SalidaNavegador, ip_local, reproducir_cast
@@ -13,7 +13,10 @@ log = logging.getLogger("midia.motor")
 
 
 class Motor:
-    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None, turno=None, celular=None):
+    def __init__(self, nucleo, voz, notificador, puerto, icals=(), nombre="", respaldos=None, turno=None, celular=None,
+                 ventanas=None):
+        self.ventanas = ventanas  # interruptor de Pi-hole (ControlVentanas); None = sin ventanas
+        self._v_bloque, self._v_abierta = None, None  # bloque ya atendido y último estado aplicado
         self.celular = celular  # su teléfono en la app de Home Assistant, si la usa
         self.n, self.voz, self.notif, self.puerto, self.icals = nucleo, voz, notificador, puerto, list(icals)
         self.nombre, self.respaldos, self._seguidas = nombre, respaldos, 0
@@ -159,6 +162,45 @@ class Motor:
             self._perdido += notas
         self.ultimo_tick = self.n.ahora().strftime("%Y-%m-%dT%H:%M:%S")
 
+    def ventanas_tick(self):
+        """El interruptor de Pi-hole sigue al día, no al reloj.
+
+        - Al empezar un bloque manda el bloque: descanso/juego abre la ventana
+          (sin bloqueo); cualquier otro tipo la cierra.
+        - Sin bloque en curso mandan las ventanas guardadas por el cálculo
+          (los huecos de 20 min o más entre bloques también son descanso).
+        - El cálculo de hoy se guarda al primer tick y el de mañana desde las
+          20:00; al cambiar de bloque se recalculan los huecos en silencio.
+        - Solo actúa cuando cambia el estado deseado. Ante cualquier fallo se
+          da el bloqueo por ACTIVO (fail-safe) y el día sigue.
+        """
+        if not self.ventanas:
+            return
+        n, ahora = self.n, self.n.ahora()
+        hoy = ahora.strftime("%Y-%m-%d")
+        try:
+            if n.kv(f"ventanas:{hoy}") is None:
+                pihole.calculo_nocturno(n, hoy)
+            manana = (ahora + timedelta(days=1)).strftime("%Y-%m-%d")
+            if ahora.hour >= 20 and n.kv(f"ventanas:{manana}") is None:
+                pihole.calculo_nocturno(n, manana)
+            bloque, _ = n.en_curso()
+            if bloque and bloque["id"] != self._v_bloque:
+                self._v_bloque = bloque["id"]
+                n.guardar_kv(f"ventanas:{hoy}", pihole.ventanas_del_dia(n, hoy))
+                r = self.ventanas.al_iniciar_bloque(bloque)
+                self._v_abierta = not r["bloqueo_activo"]
+                return
+            deseada = bloque["tipo"] in pihole.ABIERTOS if bloque else \
+                pihole.ventana_en(n, hoy, ahora) is not None
+            if deseada != self._v_abierta:
+                r = self.ventanas.aplicar(deseada, "hueco de descanso según el cálculo del día" if deseada
+                                          else "se acabó el hueco: vuelve el enfoque")
+                self._v_abierta = not r["bloqueo_activo"]
+        except Exception:
+            self._v_abierta = False  # fail-safe: ante la duda, cerrado
+            log.exception("El interruptor de Pi-hole falló; se da el bloqueo por ACTIVO")
+
     @staticmethod
     def _grupos(avisos):
         """Junta los de voz del mismo lugar en una sola frase; las notificaciones van aparte."""
@@ -252,6 +294,7 @@ class Motor:
             self.voz_mal = True
             self.voz.preparar()
             self.voz_mal = False
-        tareas = [(self.tick, 5), (ver_celular, 45), (mantener, 3600), (self.en_vivo, 5)] + ([(self.leer_calendarios, 600)] if self.icals else [])
+        tareas = [(self.tick, 5), (ver_celular, 45), (mantener, 3600), (self.en_vivo, 5)] + ([(self.leer_calendarios, 600)] if self.icals else []) \
+            + ([(self.ventanas_tick, 60)] if self.ventanas else [])
         for t in tareas:
             threading.Thread(target=bucle, args=t, daemon=True).start()
