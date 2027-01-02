@@ -47,14 +47,29 @@ class HomeAssistant:
                     if not r.get("success"):
                         raise RuntimeError("el token no puede escuchar eventos; tiene que ser de un administrador")
                     self.conectado, espera = True, 5
+                    log.info("Home Assistant: escuchando los botones de las notificaciones")
+                    silencios = 0
                     while not alto.is_set():
                         try:
                             m = json.loads(ws.recv(timeout=30))
+                            silencios = 0
                         except TimeoutError:
+                            silencios += 1
+                            if silencios >= 2:
+                                # Un minuto sin mensajes: comprobar que la conexión sigue viva.
+                                # Sin esto, una conexión muerta en silencio (el servidor la soltó
+                                # sin cerrar el socket) dejaba los botones sordos para siempre y
+                                # «conectado» seguía diciendo que sí. Si el ping no contesta,
+                                # la excepción sale y el bucle de fuera reconecta.
+                                silencios = 0
+                                if not ws.ping().wait(timeout=10):
+                                    raise ConnectionError("Home Assistant no contestó el ping")
                             continue
                         a = str(((m.get("event") or {}).get("data") or {}).get("action", ""))
                         if a.startswith(BOTON):
-                            threading.Thread(target=al_tocar, args=(a[len(BOTON):],), daemon=True).start()
+                            texto = a[len(BOTON):]
+                            log.info("Home Assistant: botón %s", texto.rsplit(".", 2)[0])  # sin la firma
+                            threading.Thread(target=al_tocar, args=(texto,), daemon=True).start()
             except Exception as e:
                 log.warning("Home Assistant: %s: %s", type(e).__name__, e)
             if self.conectado:
