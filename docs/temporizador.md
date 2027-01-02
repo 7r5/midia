@@ -48,8 +48,12 @@ toca el servicio vivo. Todo es código nuevo y aditivo; `nucleo.py`,
    huecos según el cálculo, cálculo de hoy al arrancar y de mañana desde
    las 20:00). Falta solo quién llama a `proponer_si_aprieta` cuando el
    día se mueve (eso va con la secretaria, paso 1).
-3. Encender `activo_real` de Pi-hole (`PIHOLE_ACTIVO=1` en `.env`) y probar
-   el interruptor contra la API real (puerto 20720 del NAS) con él presente.
+3. ~~Encender `activo_real`~~ Hecho el 2027-01-02 con Ricardo presente:
+   `PIHOLE_ACTIVO=1` en `.env`, desplegado en el NAS y probado en vivo
+   (abrir con un bloque de descanso y cerrar con el de enfoque, verificado
+   con dig como cliente del grupo; el motor disparó solo el cierre al
+   empezar «lavar muchos trastes» a las 08:48). Reversa de un paso:
+   quitar la variable y reconstruir, o volver a `8247076`.
 4. Que la corrida semanal del domingo consuma `analisis_semanal` y le
    proponga calibraciones en el cierre del día.
 5. Apagar las corridas de agente transitorias (9:30 pm, 2:30 pm, domingo
